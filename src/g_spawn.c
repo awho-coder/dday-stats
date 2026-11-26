@@ -2695,8 +2695,8 @@ void SP_worldspawn (edict_t *ent)
 	gi.soundindex ("weapons/gundrop.wav");
 	gi.soundindex ("weapons/ammodrop.wav");
 
-	// thrown syringe of the Medic (models/weapons/g_syringe: the syringe of the hand, centered and bigger)
-	gi.modelindex ("models/weapons/g_syringe/tris.md2");
+	// thrown syringe of the Medic (models/weapons/g_syringe2: the syringe of the hand, centered and bigger)
+	gi.modelindex ("models/weapons/g_syringe2/tris.md2");
 	gi.soundindex ("bullet/glass1.wav");
 	gi.soundindex ("bullet/glass2.wav");
 	gi.soundindex ("bullet/glass3.wav");

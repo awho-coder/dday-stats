@@ -9,14 +9,14 @@
   pics/dartcross.pcx    mira del Medic con la jeringa: 320x240 como las miras de francotirador (el HUD no tiene
                         otro lugar), transparente, con la cruz de pics/crosshair.pcx (la de Quake) en el centro
 
-  models/weapons/g_sleepdart/  el dardo en vuelo: el tris.md2 de la jeringa lanzada (models/weapons/g_syringe) con
+  models/weapons/g_sleepdart/  el dardo en vuelo: el tris.md2 de la jeringa lanzada (models/weapons/g_syringe2) con
                         su propia textura, el liquido verde pintado de violeta (skin.png) o del lavanda mas
                         parecido de la paleta de Quake 2, que no tiene violetas (skin.pcx, el que se baja)
 
 Uso: gen_sleep_assets.py <paleta> <carpeta de salida> [<i_nextarty.pcx> [<crosshair.pcx>]]
   <paleta> es la de pics/colormap.pcx (sus ultimos 768 bytes) o un .bin de 768 bytes.
   Sin <i_nextarty.pcx> no se hace el icono; sin <crosshair.pcx> (esta en pak0.pak del juego) no se hace la mira.
-  El dardo se hace si encuentra models/weapons/g_syringe/ (del repo) desde la carpeta actual.
+  El dardo se hace si encuentra models/weapons/g_syringe2/ (del repo) desde la carpeta actual.
 Solo usa la biblioteca estandar de Python y ffmpeg.
 """
 import os
@@ -310,8 +310,8 @@ def main():
         write_nextdart(sys.argv[3], os.path.join(out, "pics", "i_nextdart.pcx"))
     if len(sys.argv) == 5:
         write_dartcross(sys.argv[4], os.path.join(out, "pics", "dartcross.pcx"), pal)
-    if os.path.isdir(os.path.join("models", "weapons", "g_syringe")):
-        write_sleepdart(os.path.join("models", "weapons", "g_syringe"),
+    if os.path.isdir(os.path.join("models", "weapons", "g_syringe2")):
+        write_sleepdart(os.path.join("models", "weapons", "g_syringe2"),
                         os.path.join(out, "models", "weapons", "g_sleepdart"), pal)
 
 

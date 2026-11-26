@@ -57,6 +57,7 @@
  "src|models/weapons/v_fists/tris.md2": "Fists",
  "src|models/weapons/v_flamethrower/tris.md2": "Flamethrower",
  "src|models/weapons/v_healthpack/tris.md2": "Healthpack",
+ "src|models/weapons/v_healthpack2/tris.md2": "Healthpack",
  "src|models/weapons/v_knife/tris.md2": "Knife",
  "src|models/weapons/v_morphine/tris.md2": "Morphine",
  "src|models/weapons/v_sandbag/tris.md2": "Sandbags",
