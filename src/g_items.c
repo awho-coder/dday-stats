@@ -1601,7 +1601,7 @@ Medic only: it is selected like a weapon (use special) and thrown with fire (see
 		"items/pkup.wav",
 		NULL,
 		0,
-		"models/weapons/v_healthpack/tris.md2",
+		"models/weapons/v_healthpack2/tris.md2",
 /* icon */		"w_healthpack",
 /* pickup */	"Healthpack",
 /* width */		1,
@@ -1615,7 +1615,7 @@ Medic only: it is selected like a weapon (use special) and thrown with fire (see
 		0,
 		0,
 		0,
-/* precache */ "models/items/healthpack/tris.md2 weapons/tnt/toss.wav",
+/* precache */ "models/items/healthpack2/tris.md2 weapons/tnt/toss.wav",
 		""
 
 	},

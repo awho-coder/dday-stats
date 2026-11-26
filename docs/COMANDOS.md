@@ -262,7 +262,7 @@ infinita y sigue sirviendo para inyectar de cerca. El Medic se puede mover mient
 
 Saltar no lo saca del apuntado mientras le queden jeringas, igual que con el cuchillo.
 
-El modelo de la jeringa en vuelo es `models/weapons/g_syringe/tris.md2` (ver
+El modelo de la jeringa en vuelo es `models/weapons/g_syringe2/tris.md2` (ver
 [`../models/README.md`](../models/README.md)): hay que subirlo al server, y los jugadores lo
 bajan solos con `allow_download 1`. Sin jeringas lanzables, con un bot o con
 `invuln_medic` distinto de 0, aim + fuego sigue autocurando como siempre.

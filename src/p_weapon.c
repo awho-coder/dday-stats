@@ -2594,7 +2594,7 @@ static void Syringe_Launch (edict_t *ent, vec3_t start, vec3_t dir, float speed,
 	syringe->solid = solid;
 	VectorSet (syringe->mins, -1, -1, -1);
 	VectorSet (syringe->maxs, 1, 1, 1);
-	syringe->s.modelindex = gi.modelindex (dart ? SLEEPDART_MODEL : "models/weapons/g_syringe/tris.md2");
+	syringe->s.modelindex = gi.modelindex (dart ? SLEEPDART_MODEL : "models/weapons/g_syringe2/tris.md2");
 	syringe->s.frame = 0;
 	syringe->touch = dart ? sleepdart_touch : syringe_touch;
 	if (dart)
@@ -3670,7 +3670,7 @@ static qboolean Healthpack_Throw (edict_t *ent)
 	pack->solid = SOLID_TRIGGER;
 	VectorSet (pack->mins, -7, -7, -7);
 	VectorSet (pack->maxs, 7, 7, 7);
-	gi.setmodel (pack, "models/items/healthpack/tris.md2");
+	gi.setmodel (pack, "models/items/healthpack2/tris.md2");
 
 	// keep the pack out of the walls
 	tr = gi.trace (ent->s.origin, pack->mins, pack->maxs, start, ent, MASK_SOLID);
