@@ -3605,6 +3605,11 @@ void ClientCommand (edict_t *ent)
 		Killfeed_Cmd(ent);
 		return;
 	}
+	else if (Q_stricmp(cmd, "marcar") == 0)	// a mark for the team (p_marcar.c)
+	{
+		Marcar_Cmd(ent);
+		return;
+	}
 
     cmdptr = FindCommand(cmd);
 	if (cmdptr && Sleep_BlocksCommand (ent, cmd))

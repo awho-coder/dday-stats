@@ -110,6 +110,7 @@ GAME_OBJS =	\
 	p_generic_wep.o \
 	p_hud.o \
 	p_killfeed.o \
+	p_marcar.o \
 	p_menu.o \
 	p_observer.o \
 	p_trail.o \
@@ -220,6 +221,8 @@ p_generic_wep.o: p_generic_wep.c g_local.h g_defines.h q_shared.h \
 p_hud.o: p_hud.c g_local.h g_defines.h q_shared.h game.h p_menu.h \
  g_maps.h
 p_killfeed.o: p_killfeed.c g_local.h g_defines.h q_shared.h game.h p_menu.h \
+ g_maps.h
+p_marcar.o: p_marcar.c g_local.h g_defines.h q_shared.h game.h p_menu.h \
  g_maps.h
 p_menu.o: p_menu.c g_local.h g_defines.h q_shared.h game.h p_menu.h \
  g_maps.h
