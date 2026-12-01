@@ -2835,14 +2835,16 @@ void ClientEndServerFrame (edict_t *ent)
 				gi.unicast (ent, false);
 			}
 		}
-		if (ent->client->layout_type == SHOW_MEDIC_SCREEN 
+		if (ent->client->layout_type == SHOW_MEDIC_SCREEN && medic_marca->value)
+			ent->client->layout_type = SHOW_NONE;	// medic_marca: the crosses over the wounded replace it (p_marcar.c)
+		else if (ent->client->layout_type == SHOW_MEDIC_SCREEN 
 			//&& 			level.framenum%2 == 0
 			)
 		{
 			Medic_Screen (ent);
 		}
 
-		if (level.framenum%50 == 1 &&
+		if (level.framenum%50 == 1 && !medic_marca->value &&
 			ent->client->resp.mos == MEDIC &&
 			ent->client->layout_type == SHOW_NONE)
 			ent->client->layout_type = SHOW_MEDIC_SCREEN;

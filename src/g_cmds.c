@@ -3284,6 +3284,9 @@ void Cmd_Shout_f(edict_t *ent)
 	strcpy(soundfile,va("%s/shout/",ent->client->resp.team_on->teamid));
 	strcat(soundfile,filename);
 	gi.sound (ent, CHAN_VOICE, gi.soundindex(soundfile), 1, ATTN_NORM, 0);
+
+	if (!strncmp (filename, "medic", 5))	// "shout medic", "medic1"...: his cross pulses for the Medics (p_marcar.c)
+		MedicMarca_Call (ent);
 }
 
 void Cmd_AutoPickUp_f (edict_t *ent) {
@@ -3329,6 +3332,7 @@ void Cmd_Medic_Call_f (edict_t *ent) {
 
 	if (ent->client->medic_call < level.framenum)
 		ent->client->medic_call = (level.framenum + MEDIC_CALL_TIME);
+	MedicMarca_Call (ent);	// his cross pulses for the Medics (p_marcar.c)
 }
 
 void Cmd_MOTD (edict_t *ent)

@@ -954,6 +954,14 @@ extern cvar_t *marcar_enemigo;     // 1 = apuntando a un enemigo sale la marca d
 extern cvar_t *marcar_paredes;     // 1 = las marcas se ven a traves de las paredes (las nuevas)
 extern cvar_t *marcar_distancia;   // 1 = los metros sobre la marca
 extern cvar_t *marcar_volumen;     // volumen del aviso (0 = sin sonido, 1 = maximo)
+extern cvar_t *medic_marca; // 1 = cruces sobre los companeros heridos para los Medics de su equipo
+extern cvar_t *medic_marca_vida; // la cruz aparece bajo esta vida
+extern cvar_t *medic_marca_max; // cuantas cruces ve cada Medic (las mas cercanas; 0 = todas)
+extern cvar_t *medic_marca_paredes; // 1 = las cruces se ven a traves de las paredes
+extern cvar_t *medic_marca_distancia; // 1 = los metros sobre la cruz
+extern cvar_t *medic_marca_tamano; // tamano de las cruces
+extern cvar_t *medic_llamar_tiempo; // segundos que pulsa la cruz al pedir medico
+extern cvar_t *medic_llamar_volumen; // volumen del aviso a los Medics (0 = sin sonido)
 extern cvar_t *fast_bleeding;
 extern cvar_t *fast_sniper;
 
@@ -1123,6 +1131,9 @@ void Killfeed_Cmd(edict_t *ent);
 // p_marcar.c: marks (ping) that only the team sees
 void Marcar_Cmd (edict_t *ent);
 void Marcar_Precache (void);
+void MedicMarca_RunFrame (void);
+void MedicMarca_Call (edict_t *ent);
+void MedicMarca_CallAll (void);
 qboolean Killfeed_Shows(edict_t *ent);
 void FFA_SpawnReset(void);
 void initialize_random_seed();	// p_classes.c

@@ -459,6 +459,14 @@ void InitGame (void)
 	marcar_paredes  = gi.cvar("marcar_paredes", "1", 0);     // 1 = se ven a traves de las paredes (las marcas nuevas)
 	marcar_distancia = gi.cvar("marcar_distancia", "1", 0);  // 1 = los metros sobre la marca
 	marcar_volumen  = gi.cvar("marcar_volumen", "0.9", 0);   // volumen del aviso (0 = sin sonido)
+	medic_marca = gi.cvar("medic_marca", "0", 0); // 1 = cruces sobre los companeros heridos para los Medics de su equipo
+	medic_marca_vida = gi.cvar("medic_marca_vida", "100", 0); // la cruz aparece bajo esta vida
+	medic_marca_max = gi.cvar("medic_marca_max", "4", 0); // cuantas cruces ve cada Medic (las mas cercanas; 0 = todas)
+	medic_marca_paredes = gi.cvar("medic_marca_paredes", "1", 0); // 1 = las cruces se ven a traves de las paredes
+	medic_marca_distancia = gi.cvar("medic_marca_distancia", "1", 0); // 1 = los metros sobre la cruz
+	medic_marca_tamano = gi.cvar("medic_marca_tamano", "1", 0); // tamano de las cruces
+	medic_llamar_tiempo = gi.cvar("medic_llamar_tiempo", "5", 0); // segundos que pulsa la cruz al pedir medico
+	medic_llamar_volumen = gi.cvar("medic_llamar_volumen", "0.9", 0); // volumen del aviso a los Medics (0 = sin sonido)
 	bot_noshoot     = gi.cvar("bot_noshoot", "0", 0);        // 1 = los bots no disparan (pruebas)
 	fast_bleeding = gi.cvar("fast_bleeding", "0", 0);
 	fast_sniper = gi.cvar("fast_sniper", "1", 0);

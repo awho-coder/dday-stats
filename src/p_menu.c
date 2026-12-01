@@ -94,7 +94,7 @@ void PMenu_Close(edict_t *ent)
 	ent->client->menu = NULL;
 
 
-	if (ent->client->resp.mos == MEDIC)
+	if (ent->client->resp.mos == MEDIC && !medic_marca->value)	// with medic_marca, the crosses replace it
 		ent->client->layout_type = SHOW_MEDIC_SCREEN;
 	else
 		ent->client->layout_type = SHOW_NONE;

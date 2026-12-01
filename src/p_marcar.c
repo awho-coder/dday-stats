@@ -20,6 +20,11 @@ detras de una puerta con areaportal cerrada. El cliente la dibuja encima de las 
 Las demos MVD no pasan por la extension: ven el estado base, el cuadro 0 de los modelos, que esta vacio.
 
 Modelos y sonidos: tools/assets/gen_marcar_assets.py (los cuadros y las escalas deben coincidir).
+
+Cruces de heridos para el Medic (cvar medic_marca, 0 = apagado; mas abajo, "cruces de heridos"): una cruz con
+los metros sobre cada companero herido, que lo sigue; solo la ven los Medics de su equipo (los medic_marca_max
+mas cercanos a cada uno). Pulsa cuando el herido pide medico (comando "medic" o "shout medic..."), y a los
+Medics les suena un aviso. Con medic_marca prendido se apaga la pantalla vieja de heridos (Medic_Screen).
 */
 
 #include "g_local.h"
@@ -86,6 +91,17 @@ static qboolean	marcar_ext;					// el server llamo GetGameAPIEx con la version q
 static edict_t	*marcar_ents[MARCAR_MAX_CLIENTS][MARCAR_PARTS];
 static float	marcar_next[MARCAR_MAX_CLIENTS];
 
+// cruces de heridos (ver abajo)
+#define MEDICMARCA_CROSS_MODEL	"models/marcar/cruz/tris.md2"
+#define MEDICMARCA_SOUND		"marcar/medico.wav"
+#define MEDICMARCA_PULSE		0.3		// segundos de cada mitad del pulso al pedir medico
+
+static char		medicmarca_classname[] = "medic_marca";
+static edict_t	*medicmarca_ents[MARCAR_MAX_CLIENTS][MARCAR_PARTS];	// [herido]
+static float	medicmarca_call[MARCAR_MAX_CLIENTS];		// level.time hasta el que pulsa (pidio medico)
+static float	medicmarca_sound_next[MARCAR_MAX_CLIENTS];
+static byte		medicmarca_allowed[MARCAR_MAX_CLIENTS][MARCAR_MAX_CLIENTS];	// [Medic][herido]: entre sus mas cercanos
+
 
 // el equipo de las marcas que ve este cliente: el suyo, o el del jugador que sigue un observador; -1 ninguno
 static int Marcar_ViewerTeam (edict_t *clent)
@@ -127,9 +143,9 @@ static int Marcar_Meters (float dist)
 
 // la escala para que se vea siempre del mismo tamano en la pantalla: crece con la distancia y se achica con el
 // zoom (la mira del sniper baja el fov)
-static int Marcar_Scale (edict_t *clent, float dist)
+static int Marcar_Scale (edict_t *clent, float dist, cvar_t *tamano)
 {
-	float	size = (marcar_tamano && marcar_tamano->value > 0) ? marcar_tamano->value : 1;
+	float	size = (tamano && tamano->value > 0) ? tamano->value : 1;
 	float	fov = (clent->client && clent->client->ps.fov >= 1 && clent->client->ps.fov < 179) ?
 				  clent->client->ps.fov : 90;
 	float	u = MARCAR_SIZE * size * dist * tan (fov * (M_PI / 360)) / 7.0;
@@ -141,18 +157,32 @@ static int Marcar_Scale (edict_t *clent, float dist)
 	return (s >= MARCAR_SCALES) ? MARCAR_SCALES - 1 : s;
 }
 
-static qboolean Marcar_EntityVisibleToClient (edict_t *clent, edict_t *ent)
+// el Medic por el que mira este cliente: el mismo si es un Medic que juega, o el que sigue un observador
+static edict_t *MedicMarca_Viewer (edict_t *clent)
+{
+	gclient_t	*cl = clent->client;
+	edict_t		*medic = clent;
+
+	if (!cl)
+		return NULL;
+	if (cl->chasetarget && cl->chasetarget->inuse && cl->chasetarget->client)
+		medic = cl->chasetarget;
+	else if (clent->flyingnun)
+		return NULL;
+	if (!medic->client->resp.team_on || medic->client->resp.mos != MEDIC)
+		return NULL;
+	return medic;
+}
+
+// el simbolo siempre; los caracteres de los metros solo si hacen falta para la distancia de este cliente
+static qboolean Marcar_PartVisible (edict_t *clent, edict_t *ent, cvar_t *distancia)
 {
 	vec3_t	eye;
 	int		m;
 
-	if (ent->classname != marcar_classname)
-		return true;
-	if (!marcar->value || level.intermissiontime || Marcar_ViewerTeam (clent) != ent->m_team)
-		return false;
 	if (ent->m_part == 0)
 		return true;
-	if (!Marcar_Value (marcar_distancia, 1, 0))
+	if (!Marcar_Value (distancia, 1, 0))
 		return false;	// sin metros
 	if (ent->m_part == 3)
 		return true;
@@ -163,19 +193,48 @@ static qboolean Marcar_EntityVisibleToClient (edict_t *clent, edict_t *ent)
 	return (ent->m_part == 1) ? (m >= 100) : (m >= 10);
 }
 
+static qboolean Marcar_EntityVisibleToClient (edict_t *clent, edict_t *ent)
+{
+	edict_t	*medic;
+
+	if (ent->classname == marcar_classname)
+	{
+		if (!marcar->value || level.intermissiontime || Marcar_ViewerTeam (clent) != ent->m_team)
+			return false;
+		return Marcar_PartVisible (clent, ent, marcar_distancia);
+	}
+
+	if (ent->classname == medicmarca_classname)
+	{
+		medic = MedicMarca_Viewer (clent);
+		if (!medic || !medic_marca->value || level.intermissiontime ||
+			medic->client->resp.team_on->index != ent->m_team || medic - g_edicts == ent->m_owner ||
+			!medicmarca_allowed[medic - g_edicts - 1][ent->m_owner - 1])
+			return false;
+		return Marcar_PartVisible (clent, ent, medic_marca_distancia);
+	}
+
+	return true;
+}
+
 static qboolean Marcar_CustomizeEntityToClient (edict_t *clent, edict_t *ent, marcar_customize_t *temp)
 {
 	vec3_t	dir;
 	float	dist;
 	int		scale, m, digit;
+	cvar_t	*tamano;
 
-	if (ent->classname != marcar_classname)
+	if (ent->classname == marcar_classname)
+		tamano = marcar_tamano;
+	else if (ent->classname == medicmarca_classname)
+		tamano = medic_marca_tamano;
+	else
 		return false;
 
 	Marcar_Eye (clent, dir);
 	VectorSubtract (dir, ent->s.origin, dir);
 	dist = VectorLength (dir);
-	scale = Marcar_Scale (clent, dist);
+	scale = Marcar_Scale (clent, dist, tamano);
 
 	temp->s = ent->s;
 	temp->s.angles[PITCH] = 0;
@@ -252,11 +311,12 @@ static void Marcar_Think (edict_t *self)
 	self->nextthink = level.time + 0.2;
 }
 
-static edict_t *Marcar_SpawnPart (edict_t *owner, vec3_t pos, int team, int kind, int part, int model)
+static edict_t *Marcar_SpawnPart (edict_t *owner, vec3_t pos, int team, int kind, int part, int model,
+								  char *classname, cvar_t *paredes)
 {
 	edict_t	*e = G_Spawn ();
 
-	e->classname = marcar_classname;
+	e->classname = classname;
 	e->movetype = MOVETYPE_NONE;
 	e->solid = SOLID_NOT;
 	e->s.modelindex = model;
@@ -267,7 +327,7 @@ static edict_t *Marcar_SpawnPart (edict_t *owner, vec3_t pos, int team, int kind
 	e->m_part = part;
 	e->m_owner = owner - g_edicts;
 	VectorCopy (pos, e->s.origin);
-	if (Marcar_Value (marcar_paredes, 1, 0))
+	if (Marcar_Value (paredes, 1, 0))
 	{
 		e->s.renderfx |= RF_DEPTHHACK;				// encima de las paredes
 		VectorSet (e->mins, -8192, -8192, -8192);	// y que el server la mande fuera del PVS (ver arriba)
@@ -311,15 +371,25 @@ void Marcar_Precache (void)
 	{
 		marcar_ents[i][0] = marcar_ents[i][1] = marcar_ents[i][2] = marcar_ents[i][3] = NULL;
 		marcar_next[i] = 0;
+		medicmarca_ents[i][0] = medicmarca_ents[i][1] = medicmarca_ents[i][2] = medicmarca_ents[i][3] = NULL;
+		medicmarca_call[i] = medicmarca_sound_next[i] = 0;
 	}
+	memset (medicmarca_allowed, 0, sizeof (medicmarca_allowed));
 
-	if (!marcar || !marcar->value)
-		return;
-	gi.modelindex (MARCAR_SYMBOL_MODEL);
-	for (i = 0; i < 3; i++)
-		gi.modelindex (marcar_number_models[i]);
-	gi.soundindex (MARCAR_PLACE_SOUND);
-	gi.soundindex (MARCAR_ENEMY_SOUND);
+	if ((marcar && marcar->value) || (medic_marca && medic_marca->value))
+		for (i = 0; i < 3; i++)
+			gi.modelindex (marcar_number_models[i]);
+	if (marcar && marcar->value)
+	{
+		gi.modelindex (MARCAR_SYMBOL_MODEL);
+		gi.soundindex (MARCAR_PLACE_SOUND);
+		gi.soundindex (MARCAR_ENEMY_SOUND);
+	}
+	if (medic_marca && medic_marca->value)
+	{
+		gi.modelindex (MEDICMARCA_CROSS_MODEL);
+		gi.soundindex (MEDICMARCA_SOUND);
+	}
 }
 
 static qboolean Marcar_IsEnemy (edict_t *ent, edict_t *other)
@@ -412,9 +482,10 @@ void Marcar_Cmd (edict_t *ent)
 
 	team = client->resp.team_on->index;
 	sym = gi.modelindex (MARCAR_SYMBOL_MODEL);
-	marcar_ents[n][0] = Marcar_SpawnPart (ent, pos, team, kind, 0, sym);
+	marcar_ents[n][0] = Marcar_SpawnPart (ent, pos, team, kind, 0, sym, marcar_classname, marcar_paredes);
 	for (i = 1; i < MARCAR_PARTS; i++)
-		marcar_ents[n][i] = Marcar_SpawnPart (ent, pos, team, kind, i, gi.modelindex (marcar_number_models[i - 1]));
+		marcar_ents[n][i] = Marcar_SpawnPart (ent, pos, team, kind, i, gi.modelindex (marcar_number_models[i - 1]),
+											  marcar_classname, marcar_paredes);
 
 	marcar_ents[n][0]->m_until = level.time + (kind == MARCAR_KIND_ENEMY ?
 		Marcar_Value (marcar_tiempo_enemigo, 5, 0.1) : Marcar_Value (marcar_tiempo, 10, 0.1));
@@ -422,4 +493,188 @@ void Marcar_Cmd (edict_t *ent)
 	marcar_ents[n][0]->nextthink = level.time + 0.2;
 
 	Marcar_Sound (team, pos, gi.soundindex (kind == MARCAR_KIND_ENEMY ? MARCAR_ENEMY_SOUND : MARCAR_PLACE_SOUND));
+}
+
+
+/*
+=================
+Cruces de heridos (medic_marca)
+
+MedicMarca_RunFrame, en cada frame: a cada companero herido (vida < medic_marca_vida y menos que su maximo) le
+pone las 4 entidades de una marca (cruz + metros) sobre la cabeza y las mueve con el; las borra al curarse,
+morir o salir. Como la caja enorme ya las hace visibles en todo el mapa, moverlas no necesita gi.linkentity
+(solo sin medic_marca_paredes, con la caja normal). Despues arma, para cada Medic, cuales son sus
+medic_marca_max heridos mas cercanos (los unicos que ve).
+=================
+*/
+
+static void MedicMarca_Remove (int n)
+{
+	int	i;
+
+	for (i = 0; i < MARCAR_PARTS; i++)
+	{
+		edict_t	*e = medicmarca_ents[n][i];
+
+		if (e && e->inuse && e->classname == medicmarca_classname && e->m_owner == n + 1)
+			G_FreeEdict (e);
+		medicmarca_ents[n][i] = NULL;
+	}
+}
+
+static qboolean MedicMarca_Wounded (edict_t *e)
+{
+	float	limit = Marcar_Value (medic_marca_vida, 100, 1);
+
+	return e->inuse && e->client && !e->flyingnun && e->client->resp.team_on && e->client->resp.mos &&
+		   e->health > 0 && !e->deadflag && e->health < limit && e->health < e->max_health;
+}
+
+void MedicMarca_RunFrame (void)
+{
+	int		i, j, k, n = (int)maxclients->value, max, best, team, style;
+	edict_t	*e, *medic;
+	vec3_t	pos, d;
+	float	dist[MARCAR_MAX_CLIENTS], bestd;
+	byte	*allowed;
+	qboolean	on = marcar_ext && medic_marca && medic_marca->value && !G_IsFFA () && !level.intermissiontime;
+
+	if (n > MARCAR_MAX_CLIENTS)
+		n = MARCAR_MAX_CLIENTS;
+
+	for (i = 0; i < n; i++)
+	{
+		e = g_edicts + 1 + i;
+		if (!on || !MedicMarca_Wounded (e))
+		{
+			if (medicmarca_ents[i][0])
+				MedicMarca_Remove (i);
+			continue;
+		}
+
+		team = e->client->resp.team_on->index;
+		if (medicmarca_ents[i][0] && (!medicmarca_ents[i][0]->inuse || medicmarca_ents[i][0]->m_team != team))
+			MedicMarca_Remove (i);	// cambio de equipo
+
+		VectorCopy (e->s.origin, pos);
+		pos[2] = e->absmax[2] + 8;	// sobre la cabeza
+		style = (medicmarca_call[i] > level.time && fmod (level.time, 2 * MEDICMARCA_PULSE) >= MEDICMARCA_PULSE);
+
+		if (!medicmarca_ents[i][0])
+		{
+			if (!Healthpack_EdictsLeft ())
+				continue;
+			medicmarca_ents[i][0] = Marcar_SpawnPart (e, pos, team, style, 0, gi.modelindex (MEDICMARCA_CROSS_MODEL),
+													  medicmarca_classname, medic_marca_paredes);
+			for (j = 1; j < MARCAR_PARTS; j++)
+				medicmarca_ents[i][j] = Marcar_SpawnPart (e, pos, team, style, j,
+														  gi.modelindex (marcar_number_models[j - 1]),
+														  medicmarca_classname, medic_marca_paredes);
+			continue;
+		}
+
+		for (j = 0; j < MARCAR_PARTS; j++)
+		{
+			edict_t	*p = medicmarca_ents[i][j];
+
+			if (!p)
+				continue;
+			p->m_kind = style;
+			VectorCopy (pos, p->s.origin);
+			if (p->mins[0] > -4096)
+				gi.linkentity (p);	// caja normal (sin paredes): hay que volver a enlazarla
+		}
+	}
+
+	// para cada Medic, sus heridos mas cercanos
+	max = (int)Marcar_Value (medic_marca_max, 4, 0);
+	for (i = 0; i < n; i++)
+	{
+		allowed = medicmarca_allowed[i];
+		memset (allowed, 0, n);
+		medic = g_edicts + 1 + i;
+		if (!on || !medic->inuse || !medic->client || !medic->client->resp.team_on ||
+			medic->client->resp.mos != MEDIC)
+			continue;
+
+		team = medic->client->resp.team_on->index;
+		for (j = 0; j < n; j++)
+		{
+			dist[j] = -1;
+			if (j == i || !medicmarca_ents[j][0] || medicmarca_ents[j][0]->m_team != team)
+				continue;
+			VectorSubtract (g_edicts[1 + j].s.origin, medic->s.origin, d);
+			dist[j] = VectorLength (d);
+		}
+
+		for (k = 0; max == 0 || k < max; k++)
+		{
+			best = -1;
+			bestd = 0;
+			for (j = 0; j < n; j++)
+				if (dist[j] >= 0 && (best < 0 || dist[j] < bestd))
+				{
+					best = j;
+					bestd = dist[j];
+				}
+			if (best < 0)
+				break;
+			allowed[best] = 1;
+			dist[best] = -1;
+		}
+	}
+}
+
+// pidio medico (comando "medic" o "shout medic..."): su cruz pulsa y a los Medics de su equipo les suena un aviso
+void MedicMarca_Call (edict_t *ent)
+{
+	int		n = ent - g_edicts - 1, i, volume, team;
+	edict_t	*cl, *medic;
+
+	if (!marcar_ext || !medic_marca || !medic_marca->value || n < 0 || n >= MARCAR_MAX_CLIENTS ||
+		!MedicMarca_Wounded (ent))
+		return;
+
+	medicmarca_call[n] = level.time + Marcar_Value (medic_llamar_tiempo, 5, 0);
+
+	volume = (int)(Marcar_Value (medic_llamar_volumen, 0.9, 0) * 255);
+	if (volume <= 0 || level.time < medicmarca_sound_next[n])
+		return;
+	if (volume > 255)
+		volume = 255;
+	medicmarca_sound_next[n] = level.time + 2;
+	team = ent->client->resp.team_on->index;
+
+	for (i = 1; i <= maxclients->value; i++)
+	{
+		cl = g_edicts + i;
+		if (cl == ent || !cl->inuse || !cl->client || cl->ai)
+			continue;
+		medic = MedicMarca_Viewer (cl);
+		if (!medic || medic == ent || medic->client->resp.team_on->index != team)
+			continue;
+
+		gi.WriteByte (svc_sound);
+		gi.WriteByte (1 | 2 | 4);				// SND_VOLUME | SND_ATTENUATION | SND_POS
+		gi.WriteByte (gi.soundindex (MEDICMARCA_SOUND));
+		gi.WriteByte (volume);
+		gi.WriteByte (ATTN_NONE * 64);
+		gi.WritePosition (ent->s.origin);
+		gi.unicast (cl, false);
+	}
+}
+
+// "sv medic_llamar" (para probar con bots, que no piden medico): todos los heridos piden medico
+void MedicMarca_CallAll (void)
+{
+	int	i, count = 0;
+
+	for (i = 1; i <= maxclients->value && i <= MARCAR_MAX_CLIENTS; i++)
+		if (MedicMarca_Wounded (g_edicts + i))
+		{
+			MedicMarca_Call (g_edicts + i);
+			count++;
+		}
+	safe_cprintf (NULL, PRINT_HIGH, "medic_llamar: %d heridos piden medico%s\n", count,
+				  (medic_marca && medic_marca->value) ? "" : " (medic_marca esta en 0)");
 }

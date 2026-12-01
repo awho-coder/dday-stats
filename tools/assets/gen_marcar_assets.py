@@ -10,12 +10,17 @@
   models/marcar/skin.pcx          la textura de los dos: cuatro cuadros de color liso (negro, blanco, amarillo, rojo)
   sound/marcar/lugar.wav          aviso de una marca de lugar (dos notas suaves)
   sound/marcar/enemigo.wav        aviso de una marca de enemigo (tres notas rapidas, mas agudas)
+  models/marcar/cruz/tris.md2     la cruz sobre un companero herido, para los Medics (p_marcar.c, medic_marca):
+                                  cruz roja sobre placa blanca, o al reves cuando pide medico (pulsa)
+  sound/marcar/medico.wav         aviso a los Medics de que un companero pide medico
 
 Los caracteres son poligonos (pixeles de una letra de 3x5) de color liso: no hace falta transparencia, que los
 modelos no tienen en todos los clientes. El juego los dibuja con RF_DEPTHHACK, por encima de las paredes.
 
 Cuadros (deben coincidir con p_marcar.c):
   simbolo: 0 = vacio (lo que ven las demos MVD); 1 + tipo * ESCALAS + escala   (tipo 0 lugar, 1 enemigo)
+  cruz:    0 = vacio; 1 + estilo * ESCALAS + escala   (estilo 0 normal, 1 pide medico: colores al reves y un
+           poco mas grande; el juego alterna los dos para que pulse)
   numeros: 0 = vacio; 1 + escala * 10 + digito
   escala e: unidad de dibujo U0 * PASO^e (el juego elige la escala con la distancia y el zoom de quien mira, para
   que se vea siempre del mismo tamano en la pantalla)
@@ -213,6 +218,35 @@ def write_simbolo(path):
     return len(cuadros)
 
 
+def write_cruz(path):
+    m = Modelo()
+    borde = m.cara(4, "negro")
+    placa_b = m.cara(4, "blanco")
+    vert_r = m.cara(4, "rojo")
+    horiz_r = m.cara(4, "rojo")
+    placa_r = m.cara(4, "rojo")
+    vert_b = m.cara(4, "blanco")
+    horiz_b = m.cara(4, "blanco")
+
+    cuadros = [("vacio", {})]
+    for estilo in range(2):
+        for e in range(ESCALAS):
+            u = escala(e)
+            k = 1.15 if estilo else 1.0     # al pedir medico, un poco mas grande
+            z0 = 3.5 - 3.5 * k              # crece desde el centro (3.5)
+
+            def r(x0, x1, za, zb, x):
+                return rect(u, x, x0 * k, x1 * k, z0 + za * k, z0 + zb * k)
+            pos = {borde: r(-3.5, 3.5, 0, 7, 0)}
+            placa, vert, horiz = (placa_r, vert_b, horiz_b) if estilo else (placa_b, vert_r, horiz_r)
+            pos[placa] = r(-2.8, 2.8, 0.7, 6.3, DELTA)
+            pos[vert] = r(-0.85, 0.85, 1.3, 5.7, 2 * DELTA)
+            pos[horiz] = r(-2.2, 2.2, 2.65, 4.35, 2 * DELTA)
+            cuadros.append(("c%d_%d" % (estilo, e), pos))
+    m.write(path, cuadros)
+    return len(cuadros)
+
+
 def write_numero(path, lugar):
     """lugar 0 centenas, 1 decenas, 2 unidades (con la "m")."""
     m = Modelo()
@@ -278,12 +312,15 @@ def main():
     os.makedirs(os.path.join(out, "models/marcar"), exist_ok=True)
     write_skin(os.path.join(out, SKIN), pal)
     n1 = write_simbolo(os.path.join(out, "models/marcar/simbolo/tris.md2"))
+    write_cruz(os.path.join(out, "models/marcar/cruz/tris.md2"))
     for lugar, nombre in enumerate(("centenas", "decenas", "unidades")):
         n2 = write_numero(os.path.join(out, "models/marcar/%s/tris.md2" % nombre), lugar)
     sr = 22050
     write_wav(os.path.join(out, "sound/marcar/lugar.wav"), tono(sr, ((988, 0.09, 0.03), (1319, 0.16, 0.0)), 0.8), sr)
     write_wav(os.path.join(out, "sound/marcar/enemigo.wav"),
               tono(sr, ((1568, 0.07, 0.025), (1568, 0.07, 0.025), (2093, 0.14, 0.0)), 0.85), sr)
+    write_wav(os.path.join(out, "sound/marcar/medico.wav"),
+              tono(sr, ((659, 0.1, 0.04), (880, 0.1, 0.04), (1175, 0.2, 0.0)), 0.8), sr)
     print("simbolo: %d cuadros, numeros: %d cuadros cada uno" % (n1, n2))
 
 
