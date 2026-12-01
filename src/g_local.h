@@ -943,6 +943,25 @@ extern cvar_t *sleepdart_wake;     // 1 = el dano despierta al dormido
 extern cvar_t *bot_noshoot;        // 1 = los bots no disparan (para probar cosas con bots)
 extern cvar_t *sleepdart_anim;     // 1, 2 o 3: animacion de muerte con la que se queda dormido en el piso
 extern cvar_t *hitmarkers;         // 0 = apagados; otro = cada jugador elige con el comando hitmarker (apagado si no elige)
+extern cvar_t *marcar;             // 1 = comando marcar (marcas que ve solo el equipo; requiere Q2PRO)
+extern cvar_t *marcar_metro;       // unidades del juego por metro, para la distancia de las marcas
+extern cvar_t *marcar_tamano;      // tamano de las marcas (1 = normal)
+extern cvar_t *marcar_tiempo;      // segundos que dura una marca de lugar
+extern cvar_t *marcar_tiempo_enemigo; // segundos que dura una marca de enemigo
+extern cvar_t *marcar_espera;      // segundos entre dos marcas del mismo jugador
+extern cvar_t *marcar_alcance;     // distancia maxima para marcar (unidades)
+extern cvar_t *marcar_enemigo;     // 1 = apuntando a un enemigo sale la marca de enemigo
+extern cvar_t *marcar_paredes;     // 1 = las marcas se ven a traves de las paredes (las nuevas)
+extern cvar_t *marcar_distancia;   // 1 = los metros sobre la marca
+extern cvar_t *marcar_volumen;     // volumen del aviso (0 = sin sonido, 1 = maximo)
+extern cvar_t *medic_marca; // 1 = cruces sobre los companeros heridos para los Medics de su equipo
+extern cvar_t *medic_marca_vida; // la cruz aparece bajo esta vida
+extern cvar_t *medic_marca_max; // cuantas cruces ve cada Medic (las mas cercanas; 0 = todas)
+extern cvar_t *medic_marca_paredes; // 1 = las cruces se ven a traves de las paredes
+extern cvar_t *medic_marca_distancia; // 1 = los metros sobre la cruz
+extern cvar_t *medic_marca_tamano; // tamano de las cruces
+extern cvar_t *medic_llamar_tiempo; // segundos que pulsa la cruz al pedir medico
+extern cvar_t *medic_llamar_volumen; // volumen del aviso a los Medics (0 = sin sonido)
 extern cvar_t *fast_bleeding;
 extern cvar_t *fast_sniper;
 
@@ -1108,6 +1127,13 @@ void Killfeed_ClientConnect(edict_t *ent);
 void Killfeed_Userinfo(edict_t *ent, char *userinfo);
 void Killfeed_ClientBegin(edict_t *ent);
 void Killfeed_Cmd(edict_t *ent);
+
+// p_marcar.c: marks (ping) that only the team sees
+void Marcar_Cmd (edict_t *ent);
+void Marcar_Precache (void);
+void MedicMarca_RunFrame (void);
+void MedicMarca_Call (edict_t *ent);
+void MedicMarca_CallAll (void);
 qboolean Killfeed_Shows(edict_t *ent);
 void FFA_SpawnReset(void);
 void initialize_random_seed();	// p_classes.c

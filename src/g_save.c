@@ -448,6 +448,25 @@ void InitGame (void)
 	sleepdart_wake  = gi.cvar("sleepdart_wake", "1", 0);     // 1 = el dano lo despierta
 	sleepdart_anim  = gi.cvar("sleepdart_anim", "1", 0);     // 1, 2 o 3: animacion de muerte con la que queda en el piso
 	hitmarkers      = gi.cvar("hitmarkers", "0", 0);         // 0 = apagados; otro = cada jugador elige con el comando hitmarker
+	marcar          = gi.cvar("marcar", "0", 0);             // 1 = comando marcar (marcas que ve solo el equipo)
+	marcar_metro    = gi.cvar("marcar_metro", "32", 0);      // unidades del juego por metro (distancia de las marcas)
+	marcar_tamano   = gi.cvar("marcar_tamano", "1", 0);      // tamano de las marcas
+	marcar_tiempo   = gi.cvar("marcar_tiempo", "10", 0);     // segundos que dura una marca de lugar
+	marcar_tiempo_enemigo = gi.cvar("marcar_tiempo_enemigo", "5", 0); // segundos que dura una marca de enemigo
+	marcar_espera   = gi.cvar("marcar_espera", "1", 0);      // segundos entre dos marcas del mismo jugador
+	marcar_alcance  = gi.cvar("marcar_alcance", "8192", 0);  // distancia maxima para marcar (unidades)
+	marcar_enemigo  = gi.cvar("marcar_enemigo", "1", 0);     // 1 = apuntando a un enemigo sale la marca de enemigo
+	marcar_paredes  = gi.cvar("marcar_paredes", "1", 0);     // 1 = se ven a traves de las paredes (las marcas nuevas)
+	marcar_distancia = gi.cvar("marcar_distancia", "1", 0);  // 1 = los metros sobre la marca
+	marcar_volumen  = gi.cvar("marcar_volumen", "0.9", 0);   // volumen del aviso (0 = sin sonido)
+	medic_marca = gi.cvar("medic_marca", "0", 0); // 1 = cruces sobre los companeros heridos para los Medics de su equipo
+	medic_marca_vida = gi.cvar("medic_marca_vida", "100", 0); // la cruz aparece bajo esta vida
+	medic_marca_max = gi.cvar("medic_marca_max", "4", 0); // cuantas cruces ve cada Medic (las mas cercanas; 0 = todas)
+	medic_marca_paredes = gi.cvar("medic_marca_paredes", "1", 0); // 1 = las cruces se ven a traves de las paredes
+	medic_marca_distancia = gi.cvar("medic_marca_distancia", "1", 0); // 1 = los metros sobre la cruz
+	medic_marca_tamano = gi.cvar("medic_marca_tamano", "1", 0); // tamano de las cruces
+	medic_llamar_tiempo = gi.cvar("medic_llamar_tiempo", "5", 0); // segundos que pulsa la cruz al pedir medico
+	medic_llamar_volumen = gi.cvar("medic_llamar_volumen", "0.9", 0); // volumen del aviso a los Medics (0 = sin sonido)
 	bot_noshoot     = gi.cvar("bot_noshoot", "0", 0);        // 1 = los bots no disparan (pruebas)
 	fast_bleeding = gi.cvar("fast_bleeding", "0", 0);
 	fast_sniper = gi.cvar("fast_sniper", "1", 0);

@@ -1011,6 +1011,8 @@ void	ServerCommand (void)
 		Svcmd_Torneo_f();
 	else if (Q_stricmp(cmd, "slap") == 0)
 		Svcmd_Slap_f();
+	else if (Q_stricmp(cmd, "medic_llamar") == 0)	// test: every wounded player calls a medic (p_marcar.c)
+		MedicMarca_CallAll();
 
 	else
 		safe_cprintf (NULL, PRINT_HIGH, "Unknown server command \"%s\"\n", cmd);

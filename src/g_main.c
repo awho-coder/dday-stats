@@ -244,6 +244,25 @@ cvar_t *sleepdart_cooldown;
 cvar_t *sleepdart_wake;
 cvar_t *sleepdart_anim;
 cvar_t *hitmarkers;
+cvar_t *marcar;
+cvar_t *marcar_metro;
+cvar_t *marcar_tamano;
+cvar_t *marcar_tiempo;
+cvar_t *marcar_tiempo_enemigo;
+cvar_t *marcar_espera;
+cvar_t *marcar_alcance;
+cvar_t *marcar_enemigo;
+cvar_t *marcar_paredes;
+cvar_t *marcar_distancia;
+cvar_t *marcar_volumen;
+cvar_t *medic_marca;
+cvar_t *medic_marca_vida;
+cvar_t *medic_marca_max;
+cvar_t *medic_marca_paredes;
+cvar_t *medic_marca_distancia;
+cvar_t *medic_marca_tamano;
+cvar_t *medic_llamar_tiempo;
+cvar_t *medic_llamar_volumen;
 cvar_t *bot_noshoot;
 cvar_t *fast_bleeding;
 cvar_t *fast_sniper;
@@ -1987,6 +2006,8 @@ void G_RunFrame (void)
 
 	// build the playerstate_t structures for all players
 	ClientEndServerFrames ();
+
+	MedicMarca_RunFrame ();	// the crosses over the wounded for the Medics (p_marcar.c)
 
 	Killfeed_Frame ();
 

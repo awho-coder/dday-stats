@@ -2749,6 +2749,7 @@ void SP_worldspawn (edict_t *ent)
 	gi.soundindex (HITHEAD_SOUND);
 	gi.imageindex (HITMARK_PIC);
 	gi.imageindex (HITKILL_PIC);
+	Marcar_Precache ();	// marcar: the marks of the last map are gone; with marcar on, the players download the files
 	PrecacheItem ( FindItem("Healthpack")	);
 	PrecacheItem ( FindItem("Helmet")		);
 	PrecacheItem ( FindItem("Fists")		);
