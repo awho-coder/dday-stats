@@ -355,6 +355,62 @@ Constantes `SLEEPDART_*` y `SLEEP_*` en `src/g_local.h`.
 
 Para probarlo con bots: `bot_noshoot 1` (en `0` por defecto) hace que los bots no disparen.
 
+## Servidor: marcas (`marcar`) y cruces del Medic (`medic_marca`)
+
+Apagadas por defecto. Necesitan un server **Q2PRO** (usan su extensión `GetGameAPIEx`: cada jugador recibe la marca
+girada hacia él, con sus metros y su escala, y el enemigo no la recibe); en otro server el comando avisa y no hace
+nada. Código en `src/p_marcar.c`; modelos y sonidos de `tools/assets/gen_marcar_assets.py` (`models/marcar/`,
+`sound/marcar/`, bajan por HTTP). En S1 y S2, `marcar 1` y `medic_marca 1` van en `server.cfg`.
+
+**Marcas (ping).** El jugador ata el comando a una tecla (`bind mouse3 marcar`). Si en la mira hay un enemigo vivo,
+deja un **"!" rojo** sobre su cabeza (en ese punto: no lo sigue); si no, una **flecha amarilla** con la punta donde
+apunta. Arriba van los metros desde quien mira. Solo la ve su equipo (y los observadores que siguen a uno de ellos),
+**a través de las paredes**, siempre del mismo tamaño en pantalla, también con el zoom del sniper, y suena un aviso
+solo para ellos. Una marca por jugador: la nueva borra la anterior. `marcar quitar` (o `marcar borrar`) la saca. No
+hay marcas en Free For All ni en Gun Game, y las demos MVD no las muestran.
+
+Al que **apunta con el arma** (mouse2) con la mira cerca de una marca, esa marca se le vuelve transparente para ver
+lo que hay detrás (solo a él). **Anti-spam** solo en partidas públicas (no en duelo, `tournament 1` ni `sv torneo`):
+quien hace más de `marcar_spam` marcas en `marcar_spam_tiempo` segundos queda `marcar_spam_castigo` segundos sin poder
+marcar, con un aviso.
+
+| Cvar | Por defecto | Qué hace |
+|---|---|---|
+| `marcar` | `0` | `1` = el comando `marcar` funciona. |
+| `marcar_tiempo` | `6` | Segundos que dura una marca de lugar. |
+| `marcar_tiempo_enemigo` | `5` | Segundos que dura una marca de enemigo. |
+| `marcar_espera` | `1` | Segundos entre dos marcas del mismo jugador. |
+| `marcar_alcance` | `8192` | Distancia máxima para marcar (unidades). |
+| `marcar_enemigo` | `1` | `0` = apuntando a un enemigo sale una marca de lugar. |
+| `marcar_paredes` | `1` | `0` = no se ven a través de las paredes (rige para las marcas nuevas). |
+| `marcar_distancia` | `1` | `0` = sin los metros sobre la marca. |
+| `marcar_metro` | `32` | Unidades del juego por metro. |
+| `marcar_tamano` | `1` | Tamaño de las marcas en pantalla. |
+| `marcar_volumen` | `0.9` | Volumen del aviso (`0` = sin sonido). |
+| `marcar_transparente` | `2` | La marca que apuntas: `0` = se ve normal, `1` = algo transparente (70 % opaca), `2` = muy transparente (30 %). Sin las extensiones de protocolo de Q2PRO no hay otros niveles. |
+| `marcar_transparente_radio` | `8` | Cuán cerca de la mira tiene que estar, en alturas del símbolo (`1` = justo encima). |
+| `marcar_transparente_arma` | `1` | `1` = solo apuntando con el arma (mouse2); `0` = basta con la mira cerca. |
+| `marcar_spam` | `3` | Marcas permitidas en `marcar_spam_tiempo` (`0` = sin límite). No rige en duelo ni torneo. |
+| `marcar_spam_tiempo` | `5` | Segundos en que se cuentan esas marcas. |
+| `marcar_spam_castigo` | `5` | Segundos sin poder marcar al pasarse del límite. |
+
+**Cruces del Medic.** Con `medic_marca 1`, cada Medic ve una **cruz con los metros** sobre los compañeros heridos (los
+`medic_marca_max` más cercanos), que los sigue, a través de las paredes. Solo la ven los Medics de ese equipo (y quien
+sigue a uno). Cuando el herido pide médico (comando `medic` o `shout medic...`) la cruz **pulsa** `medic_llamar_tiempo`
+segundos y a los Medics les suena un aviso. Con `medic_marca` prendido se apaga la pantalla vieja de heridos del Medic.
+Para probar con bots, `sv medic_llamar` hace que todos los heridos pidan médico.
+
+| Cvar | Por defecto | Qué hace |
+|---|---|---|
+| `medic_marca` | `0` | `1` = cruces sobre los compañeros heridos para los Medics. |
+| `medic_marca_vida` | `100` | La cruz aparece bajo esta vida. |
+| `medic_marca_max` | `4` | Cuántas cruces ve cada Medic, las más cercanas (`0` = todas). |
+| `medic_marca_paredes` | `1` | `0` = no se ven a través de las paredes. |
+| `medic_marca_distancia` | `1` | `0` = sin los metros sobre la cruz. |
+| `medic_marca_tamano` | `1` | Tamaño de las cruces en pantalla. |
+| `medic_llamar_tiempo` | `5` | Segundos que pulsa la cruz al pedir médico. |
+| `medic_llamar_volumen` | `0.9` | Volumen del aviso a los Medics (`0` = sin sonido). |
+
 ## Servidor: hitmarkers (`hitmarkers`)
 
 Apagado por defecto. Con `hitmarkers 0` no hay hitmarkers para nadie. Con cualquier otro valor, **cada jugador
