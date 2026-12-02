@@ -5,6 +5,9 @@ El jugador apunta y marca: si en la mira hay un enemigo vivo, marca de ENEMIGO (
 segundos, en el punto donde estaba: no lo sigue); si no, marca de LUGAR (flecha amarilla con la punta en el punto,
 marcar_tiempo segundos). Arriba del simbolo van los metros desde quien mira. Solo la ven los companeros (y
 los observadores que siguen a uno de ellos), por encima de las paredes, y suena un aviso para ellos.
+Al que la apunta se le vuelve semitransparente (marcar_transparente 1 suave, 2 fuerte), para ver lo que hay detras.
+Contra el spam (solo en partidas publicas, no en duelo ni torneo): mas de marcar_spam marcas en marcar_spam_tiempo
+segundos dejan al jugador marcar_spam_castigo segundos sin poder marcar.
 
 Una marca son 4 entidades en el mismo punto: el simbolo y 3 caracteres (centenas, decenas, unidades + "m").
 Como cada companero ve su propia distancia, el estado de cada entidad se arma para cada cliente con la extension
@@ -45,8 +48,10 @@ static char *marcar_number_models[3] =	// centenas, decenas, unidades (con la "m
 #define MARCAR_SIZE				0.018	// alto del simbolo / distancia, con fov 90 y marcar_tamano 1
 
 // el resto se ajusta con cvars (g_save.c): marcar_tiempo, marcar_tiempo_enemigo, marcar_espera, marcar_alcance,
-// marcar_enemigo, marcar_paredes, marcar_distancia, marcar_volumen, marcar_tamano, marcar_metro
+// marcar_enemigo, marcar_paredes, marcar_distancia, marcar_volumen, marcar_tamano, marcar_metro,
+// marcar_transparente, marcar_transparente_radio, marcar_spam, marcar_spam_tiempo, marcar_spam_castigo
 #define MARCAR_MAX_CLIENTS		256
+#define MARCAR_SPAM_MAX			10		// tope de marcar_spam (las marcas recientes que se recuerdan)
 #define MARCAR_PARTS			4		// simbolo, centenas, decenas, unidades
 
 #define MARCAR_KIND_PLACE		0
@@ -90,6 +95,8 @@ static char		marcar_classname[] = "marca";
 static qboolean	marcar_ext;					// el server llamo GetGameAPIEx con la version que sirve
 static edict_t	*marcar_ents[MARCAR_MAX_CLIENTS][MARCAR_PARTS];
 static float	marcar_next[MARCAR_MAX_CLIENTS];
+static float	marcar_recent[MARCAR_MAX_CLIENTS][MARCAR_SPAM_MAX];	// level.time de las ultimas marcas (spam)
+static float	marcar_blocked[MARCAR_MAX_CLIENTS];		// level.time hasta el que no puede marcar (spam)
 
 // cruces de heridos (ver abajo)
 #define MEDICMARCA_CROSS_MODEL	"models/marcar/cruz/tris.md2"
@@ -141,14 +148,21 @@ static int Marcar_Meters (float dist)
 	return (m > 999) ? 999 : m;
 }
 
-// la escala para que se vea siempre del mismo tamano en la pantalla: crece con la distancia y se achica con el
-// zoom (la mira del sniper baja el fov)
-static int Marcar_Scale (edict_t *clent, float dist, cvar_t *tamano)
+// alto del simbolo / distancia para este cliente: fijo en la pantalla, se achica con el zoom (la mira del sniper
+// baja el fov)
+static float Marcar_Height (edict_t *clent, cvar_t *tamano)
 {
 	float	size = (tamano && tamano->value > 0) ? tamano->value : 1;
 	float	fov = (clent->client && clent->client->ps.fov >= 1 && clent->client->ps.fov < 179) ?
 				  clent->client->ps.fov : 90;
-	float	u = MARCAR_SIZE * size * dist * tan (fov * (M_PI / 360)) / 7.0;
+
+	return MARCAR_SIZE * size * tan (fov * (M_PI / 360));
+}
+
+// la escala para que se vea siempre del mismo tamano en la pantalla: crece con la distancia
+static int Marcar_Scale (edict_t *clent, float dist, cvar_t *tamano)
+{
+	float	u = Marcar_Height (clent, tamano) * dist / 7.0;
 	int		s;
 
 	if (u <= MARCAR_U0)
@@ -191,6 +205,41 @@ static qboolean Marcar_PartVisible (edict_t *clent, edict_t *ent, cvar_t *distan
 	VectorSubtract (eye, ent->s.origin, eye);
 	m = Marcar_Meters (VectorLength (eye));
 	return (ent->m_part == 1) ? (m >= 100) : (m >= 10);
+}
+
+// este cliente apunta a la marca: su mira cae a menos de marcar_transparente_radio alturas del simbolo del centro
+// de la marca (el simbolo y los metros: 7 unidades de dibujo sobre el origen; 3.5 sin los metros). Con
+// marcar_transparente_arma, solo apuntando con el arma (mouse2, client->aim; el observador, si el que sigue apunta)
+static qboolean Marcar_Aimed (edict_t *clent, edict_t *ent)
+{
+	float	radio = Marcar_Value (marcar_transparente_radio, 8, 0), h, along, len;
+	vec3_t	eye, v, forward;
+	edict_t	*player = clent;
+
+	if (!clent->client || !Marcar_Value (marcar_transparente, 1, 0) || radio <= 0)
+		return false;
+	if (Marcar_Value (marcar_transparente_arma, 1, 0))
+	{
+		// en un observador, client->aim es el modo de la camara: lo que vale es el jugador que sigue
+		if (clent->client->chasetarget)
+			player = clent->client->chasetarget;
+		else if (clent->flyingnun)
+			return false;
+		if (!player->inuse || !player->client || !player->client->aim)
+			return false;
+	}
+
+	h = Marcar_Height (clent, marcar_tamano);
+	Marcar_Eye (clent, eye);
+	VectorSubtract (ent->s.origin, eye, v);
+	v[2] += h * VectorLength (v) * (Marcar_Value (marcar_distancia, 1, 0) ? 1.0 : 0.5);
+
+	AngleVectors (clent->client->ps.viewangles, forward, NULL, NULL);
+	along = DotProduct (v, forward);
+	if (along <= 0)
+		return false;	// detras
+	len = VectorLength (v);
+	return sqrt (fmax (len * len - along * along, 0)) <= radio * h * along;
 }
 
 static qboolean Marcar_EntityVisibleToClient (edict_t *clent, edict_t *ent)
@@ -240,6 +289,14 @@ static qboolean Marcar_CustomizeEntityToClient (edict_t *clent, edict_t *ent, ma
 	temp->s.angles[PITCH] = 0;
 	temp->s.angles[YAW] = (dir[0] || dir[1]) ? atan2 (dir[1], dir[0]) * (180 / M_PI) : 0;
 	temp->s.angles[ROLL] = 0;
+	if (ent->classname == marcar_classname && Marcar_Aimed (clent, ent))
+	{
+		// para ver lo que hay detras. Sin las extensiones de protocolo, los clientes solo dibujan dos niveles:
+		// RF_TRANSLUCENT 70% opaca, EF_SPHERETRANS 30% (con EF_TRACKERTRAIL seria 60%, pero suma particulas)
+		temp->s.renderfx |= RF_TRANSLUCENT;
+		if (marcar_transparente->value >= 2)
+			temp->s.effects |= EF_SPHERETRANS;
+	}
 
 	if (ent->m_part == 0)
 		temp->s.frame = 1 + ent->m_kind * MARCAR_SCALES + scale;
@@ -365,12 +422,14 @@ static void Marcar_Sound (int team, vec3_t pos, int sound)
 
 void Marcar_Precache (void)
 {
-	int	i;
+	int	i, j;
 
 	for (i = 0; i < MARCAR_MAX_CLIENTS; i++)
 	{
 		marcar_ents[i][0] = marcar_ents[i][1] = marcar_ents[i][2] = marcar_ents[i][3] = NULL;
-		marcar_next[i] = 0;
+		marcar_next[i] = marcar_blocked[i] = 0;
+		for (j = 0; j < MARCAR_SPAM_MAX; j++)
+			marcar_recent[i][j] = -1000;
 		medicmarca_ents[i][0] = medicmarca_ents[i][1] = medicmarca_ents[i][2] = medicmarca_ents[i][3] = NULL;
 		medicmarca_call[i] = medicmarca_sound_next[i] = 0;
 	}
@@ -397,6 +456,49 @@ static qboolean Marcar_IsEnemy (edict_t *ent, edict_t *other)
 	return other && other != ent && other->inuse && other->client && other->health > 0 && !other->deadflag &&
 		   !other->flyingnun && other->client->resp.team_on && other->client->resp.mos &&
 		   other->client->resp.team_on->index != ent->client->resp.team_on->index;
+}
+
+// duelo o torneo: ahi no hay limite de spam (es para los servers publicos)
+static qboolean Marcar_IsMatch (void)
+{
+	return tournament->value || Torneo_Active () || !Q_stricmp (gi.cvar ("stats_mode", "public", 0)->string, "duel");
+}
+
+// se paso del limite de marcas seguidas (marcar_spam en marcar_spam_tiempo): queda marcar_spam_castigo sin marcar
+static qboolean Marcar_Spam (edict_t *ent, int n)
+{
+	int		limit = (int)Marcar_Value (marcar_spam, 3, 0), i, count = 0;
+	float	window = Marcar_Value (marcar_spam_tiempo, 5, 0), wait;
+
+	if (limit <= 0 || Marcar_IsMatch ())
+		return false;	// sin limite
+	if (limit > MARCAR_SPAM_MAX)
+		limit = MARCAR_SPAM_MAX;
+	if (level.time < marcar_blocked[n])
+		return true;
+
+	for (i = 0; i < MARCAR_SPAM_MAX; i++)
+		if (level.time - marcar_recent[n][i] < window)
+			count++;
+	if (count < limit)
+		return false;
+
+	wait = Marcar_Value (marcar_spam_castigo, 5, 0);
+	marcar_blocked[n] = level.time + wait;
+	if (wait > 0)
+		safe_cprintf (ent, PRINT_HIGH, "Demasiadas marcas: espera %d segundos.\n", (int)ceil (wait));
+	return true;
+}
+
+// recuerda la marca para el limite de spam (pisa la mas vieja)
+static void Marcar_SpamAdd (int n)
+{
+	int	i, oldest = 0;
+
+	for (i = 1; i < MARCAR_SPAM_MAX; i++)
+		if (marcar_recent[n][i] < marcar_recent[n][oldest])
+			oldest = i;
+	marcar_recent[n][oldest] = level.time;
 }
 
 // comando "marcar" (bind mouse3 marcar); "marcar quitar" borra la marca propia
@@ -439,7 +541,7 @@ void Marcar_Cmd (edict_t *ent)
 		return;
 	}
 
-	if (level.time < marcar_next[n])
+	if (level.time < marcar_next[n] || Marcar_Spam (ent, n))
 		return;
 
 	Marcar_Eye (ent, start);
@@ -479,6 +581,7 @@ void Marcar_Cmd (edict_t *ent)
 
 	Marcar_Remove (n);	// una marca por jugador
 	marcar_next[n] = level.time + Marcar_Value (marcar_espera, 1, 0);
+	Marcar_SpamAdd (n);
 
 	team = client->resp.team_on->index;
 	sym = gi.modelindex (MARCAR_SYMBOL_MODEL);
@@ -488,7 +591,7 @@ void Marcar_Cmd (edict_t *ent)
 											  marcar_classname, marcar_paredes);
 
 	marcar_ents[n][0]->m_until = level.time + (kind == MARCAR_KIND_ENEMY ?
-		Marcar_Value (marcar_tiempo_enemigo, 5, 0.1) : Marcar_Value (marcar_tiempo, 10, 0.1));
+		Marcar_Value (marcar_tiempo_enemigo, 5, 0.1) : Marcar_Value (marcar_tiempo, 6, 0.1));
 	marcar_ents[n][0]->think = Marcar_Think;
 	marcar_ents[n][0]->nextthink = level.time + 0.2;
 
