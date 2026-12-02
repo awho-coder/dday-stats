@@ -954,6 +954,12 @@ extern cvar_t *marcar_enemigo;     // 1 = apuntando a un enemigo sale la marca d
 extern cvar_t *marcar_paredes;     // 1 = las marcas se ven a traves de las paredes (las nuevas)
 extern cvar_t *marcar_distancia;   // 1 = los metros sobre la marca
 extern cvar_t *marcar_volumen;     // volumen del aviso (0 = sin sonido, 1 = maximo)
+extern cvar_t *marcar_transparente; // la marca que apuntas: 0 normal, 1 algo transparente, 2 muy transparente
+extern cvar_t *marcar_transparente_radio; // cuan cerca de la mira cuenta como apuntarla (1 = justo encima)
+extern cvar_t *marcar_transparente_arma; // 1 = la transparencia solo apuntando con el arma (mouse2)
+extern cvar_t *marcar_spam;        // marcas seguidas permitidas en marcar_spam_tiempo (0 = sin limite)
+extern cvar_t *marcar_spam_tiempo; // segundos en que se cuentan las marcas seguidas
+extern cvar_t *marcar_spam_castigo; // segundos sin poder marcar al pasarse del limite
 extern cvar_t *medic_marca; // 1 = cruces sobre los companeros heridos para los Medics de su equipo
 extern cvar_t *medic_marca_vida; // la cruz aparece bajo esta vida
 extern cvar_t *medic_marca_max; // cuantas cruces ve cada Medic (las mas cercanas; 0 = todas)

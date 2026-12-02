@@ -451,7 +451,7 @@ void InitGame (void)
 	marcar          = gi.cvar("marcar", "0", 0);             // 1 = comando marcar (marcas que ve solo el equipo)
 	marcar_metro    = gi.cvar("marcar_metro", "32", 0);      // unidades del juego por metro (distancia de las marcas)
 	marcar_tamano   = gi.cvar("marcar_tamano", "1", 0);      // tamano de las marcas
-	marcar_tiempo   = gi.cvar("marcar_tiempo", "10", 0);     // segundos que dura una marca de lugar
+	marcar_tiempo   = gi.cvar("marcar_tiempo", "6", 0);      // segundos que dura una marca de lugar
 	marcar_tiempo_enemigo = gi.cvar("marcar_tiempo_enemigo", "5", 0); // segundos que dura una marca de enemigo
 	marcar_espera   = gi.cvar("marcar_espera", "1", 0);      // segundos entre dos marcas del mismo jugador
 	marcar_alcance  = gi.cvar("marcar_alcance", "8192", 0);  // distancia maxima para marcar (unidades)
@@ -459,6 +459,12 @@ void InitGame (void)
 	marcar_paredes  = gi.cvar("marcar_paredes", "1", 0);     // 1 = se ven a traves de las paredes (las marcas nuevas)
 	marcar_distancia = gi.cvar("marcar_distancia", "1", 0);  // 1 = los metros sobre la marca
 	marcar_volumen  = gi.cvar("marcar_volumen", "0.9", 0);   // volumen del aviso (0 = sin sonido)
+	marcar_transparente = gi.cvar("marcar_transparente", "2", 0); // la marca que apuntas: 0 normal, 1 algo transparente (70% opaca), 2 muy (30%)
+	marcar_transparente_radio = gi.cvar("marcar_transparente_radio", "8", 0); // cuan cerca de la mira (1 = justo encima)
+	marcar_transparente_arma = gi.cvar("marcar_transparente_arma", "1", 0); // 1 = solo apuntando con el arma (mouse2)
+	marcar_spam     = gi.cvar("marcar_spam", "3", 0);        // marcas seguidas permitidas en marcar_spam_tiempo (0 = sin limite; no rige en duelo/torneo)
+	marcar_spam_tiempo = gi.cvar("marcar_spam_tiempo", "5", 0); // segundos en que se cuentan las marcas seguidas
+	marcar_spam_castigo = gi.cvar("marcar_spam_castigo", "5", 0); // segundos sin poder marcar al pasarse
 	medic_marca = gi.cvar("medic_marca", "0", 0); // 1 = cruces sobre los companeros heridos para los Medics de su equipo
 	medic_marca_vida = gi.cvar("medic_marca_vida", "100", 0); // la cruz aparece bajo esta vida
 	medic_marca_max = gi.cvar("medic_marca_max", "4", 0); // cuantas cruces ve cada Medic (las mas cercanas; 0 = todas)
