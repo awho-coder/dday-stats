@@ -186,6 +186,7 @@ hacer `spot`, y después recorrer el borde haciendo `spot` en cada esquina. Conv
 | `itadday3` | **Puente**: polígono de 8 puntos marcado en el juego sobre el puente del centro del mapa; el río de abajo no cuenta (≈ 520 × 478 unidades). Archivo: [`ents/itadday3.ctl`](../../ents/itadday3.ctl). |
 | `townwar` | **Tanques**: rectángulo de 4 puntos marcado en el juego (≈ 708 × 626 unidades). Queda más cerca de los Aliados (≈ 1950 contra 2520 unidades en línea recta). Archivo: [`ents/townwar.ctl`](../../ents/townwar.ctl). |
 | `townwar2control` | **Plaza**: rectángulo de 4 puntos marcado en el juego (≈ 585 × 339 unidades), centro calculado. Queda algo más cerca del Eje (≈ 1810 contra 1970 unidades de media a los spawns). Archivo: [`ents/townwar2control.ctl`](../../ents/townwar2control.ctl). |
+| `invade2control` | **Centro**: polígono de 15 puntos marcado en el juego, entre ambas bases, con dos niveles de altura que cuentan (≈ 556 × 383 unidades), centro calculado. Queda más cerca del Eje (≈ 2110 contra 2580 unidades de media a los spawns). Archivo: [`ents/invade2control.ctl`](../../ents/invade2control.ctl). |
 
 Los bots no buscan la zona: juegan como en un mapa de kills.
 
