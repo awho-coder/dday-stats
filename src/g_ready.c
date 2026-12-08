@@ -328,7 +328,8 @@ void Ready_ClaimCaptain (edict_t *ent)
 		return;
 	}
 	Ready_SetCaptain (ent, team);
-	safe_cprintf (ent, PRINT_HIGH, "Escribe ready o listo cuando tu equipo este listo (nolisto lo deshace).\n");
+	safe_cprintf (ent, PRINT_HIGH, DuelUI_Active () ? "Marca Listos en el menu (tecla B) cuando esten.\n" :
+		"Escribe ready o listo cuando tu equipo este listo (nolisto lo deshace).\n");
 	Ready_CenterAll ();
 }
 

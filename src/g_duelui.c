@@ -101,6 +101,7 @@ Acciones
 
 static void M_Du_Close (edict_t *ent, pmenu_t *p, int choice)	{ PMenu_Close (ent); }
 static void M_Du_Ready (edict_t *ent, pmenu_t *p, int choice)	{ Cmd_Ready_f (ent); }
+static void M_Du_Captain (edict_t *ent, pmenu_t *p, int choice)	{ Ready_ClaimCaptain (ent); }
 static void M_Du_NotReady (edict_t *ent, pmenu_t *p, int choice)	{ Cmd_NotReady_f (ent); }
 static void M_Du_Pause (edict_t *ent, pmenu_t *p, int choice)	{ PMenu_Close (ent); Cmd_Pause_f (ent); }
 static void M_Du_Resume (edict_t *ent, pmenu_t *p, int choice)	{ Cmd_Resume_f (ent); }
@@ -224,6 +225,8 @@ static void DuelUI_Rows (edict_t *ent, int state)
 
 	if (act && state == DU_WAITING)
 	{
+		if (!cap)
+			client_menu (ent, row++, "Soy capitan", 0, NULL, M_Du_Captain);
 		if (Ready_IsReady (team))
 			client_menu (ent, row++, "No estamos listos", 0, NULL, M_Du_NotReady);
 		else
