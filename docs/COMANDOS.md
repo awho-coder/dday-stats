@@ -611,31 +611,36 @@ Con `duel_ui 1` en duelo o torneo con `ready_mode 1`:
 - **Panel de pausa:** quién la pidió, cuánto queda, pausas restantes y quién pidió seguir.
 - Todos los menús, el TAB y la pantalla final usan el panel militar.
 
-El menú del árbitro (con o sin `duel_ui`) sirve también en duelo sin torneo y suma: **Jugadores** (hacer capitán,
-pasar de equipo, mandar a espectador, meter a un equipo, silenciar el chat, expulsar), **Cambiar capitanes**,
-**Bloquear los equipos** (nadie entra ni se cambia; el que se cayó en la partida igual vuelve; se abre con el mismo
-botón o al cambiar de mapa), **Cambiar de lado** (antes de empezar) y **Devolver las pausas**.
-
 **Árbitro** (cualquiera que tenga la clave rcon del server, sin importar el nick):
 
 | Comando | Qué hace |
 |---|---|
 | `arbitro <clave rcon>` | **En la consola** (tecla `~`), no en el chat. Queda de árbitro mientras siga conectado (se avisa a todos: "X es arbitro") y se abre su menú. 3 claves malas lo bloquean hasta que se reconecte; cada intento malo queda en el log con nick e IP. |
-| `arbitro` | Abre el menú del árbitro (también "Arbitro..." en el menú Duelo / Torneo; sin torneo activo, "Arbitro" en el menú principal y en el de equipos). |
+| `arbitro` | Abre el menú del árbitro (también "Arbitro" en la sala con `duel_ui 1`; sin ella, "Arbitro..." en el menú Duelo / Torneo o "Arbitro" en el menú principal y el de equipos). |
 | `arbitro salir` | Deja de ser árbitro. |
 
 Un mensaje de chat que empiece con `arbitro` o que contenga la clave rcon no se manda (se avisa que va en la consola).
 
+El menú sirve con torneo o en un duelo normal; cada opción aparece solo cuando se puede usar.
+
 | Menú del árbitro | Qué hace |
 |---|---|
-| Activar torneo... / Cambiar torneo... | Torneo de la lista (fichas abiertas) → mapa (este u otro de la rotación) → minutos (de la ficha, 10-30 o sin tiempo); como `sv torneo <clave> [mapa] [min]`. Cambiar torneo solo sin partida en juego |
-| Empezar ya (sin ready) | Salta el ready de los capitanes y parte la cuenta (como `sv startcount` con los minutos del torneo) |
+| Empezar ya (sin ready) | Salta el ready de los capitanes y parte la cuenta |
 | Pausar / Sacar la pausa | Su pausa no tiene tiempo ni gasta pausas de los equipos; solo él (o `sv ready seguir`) la saca, los capitanes no. "Sacar la pausa" también saca la de un capitán o la automática |
 | Reiniciar partida | Con confirmación: como `sv resetcount` (vuelve el calentamiento y el ready) |
+| Devolver las pausas | Los dos equipos vuelven a tener todas sus pausas |
+| Jugadores... | Sobre cada jugador (no bots): hacer capitán, pasar al otro equipo, mandar a espectador, meter a un equipo (si no tiene), silenciar el chat (hasta que se desconecte) y expulsar (con confirmación; puede volver a entrar) |
+| Cambiar capitanes... | Los dos equipos en una lista; se elige al nuevo (también con la partida en juego) |
+| Bloquear / Abrir los equipos | Nadie entra ni se cambia; el que se cayó en la partida igual vuelve y el árbitro puede meter gente. Se abre con el mismo botón o al cambiar de mapa |
+| Cambiar de lado | Antes de empezar: los dos equipos cambian de lado, cada uno con su capitán |
 | Cambiar mapa... | Directo, sin que lo acepte el otro capitán; con una partida en juego pide confirmación (se corta) |
-| Minutos... | Cambia los minutos del torneo activo (desde la próxima partida) |
+| Minutos... | Del torneo activo, o del duelo (`ready_time`); desde la próxima partida |
+| Activar torneo... / Cambiar torneo... | Torneo de la lista (fichas abiertas) → mapa (este u otro de la rotación) → minutos (de la ficha, 10-30 o sin tiempo); como `sv torneo <clave> [mapa] [min]`. Cambiar torneo solo sin partida en juego |
 | Terminar torneo | Con confirmación: como `sv torneo fin` (con una partida en juego, al acabarla) |
-| Menu de jugadores | El menú Duelo / Torneo normal |
+| Volver a la sala | La sala (o el menú Duelo / Torneo) |
+
+`afk_time` (por defecto `120`): segundos sin moverse para sacar a un jugador de su equipo; `0` = nunca (así está el
+server de duelos).
 
 Duelo en modo control (`control_mode 1` + `stats_mode duel`): durante el calentamiento la zona se ve pero queda
 cerrada (nadie la gana antes del duelo); el bloqueo (`control_lock`) cuenta desde "Que comience el juego!". Rota y se
