@@ -602,7 +602,7 @@ menú del árbitro.
 Con `duel_ui 1` en duelo o torneo con `ready_mode 1`:
 
 - **Sala:** reemplaza al menú principal y al de equipos (teclas `B` y `N`). Arriba los dos equipos, capitanes y
-  quién está listo; abajo las acciones: entrar o cambiar de equipo, elegir clase, listos, cambiar mapa (lo propone un
+  quién está listo; abajo las acciones: entrar o cambiar de equipo, elegir clase, "Soy capitán" (si el equipo no tiene), listos, cambiar mapa (lo propone un
   capitán y lo acepta el otro, también en duelo normal), pausa, cancelar, observar, árbitro y "Más opciones" (el menú de
   siempre). Se abre sola al aparecer en un equipo. `[` `]` mueven y Enter elige.
 - **Franja** arriba al centro: `CALENTAMIENTO` y quién falta, o `EN PAUSA`; con la partida en juego no sale nada.
