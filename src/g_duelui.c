@@ -5,7 +5,8 @@
  *            listo, mapa, pausa...). Reemplaza al menu principal y al de equipos (teclas B y N);
  *            ademas se abre sola al aparecer en un equipo.
  *   Franja   arriba al centro (programa de la barra de estado, igual para todos): calentamiento
- *            y quien falta, OFICIAL, o en pausa. Reemplaza el texto del centro cada 10 s.
+ *            y quien falta, o en pausa; con la partida en juego no hay nada. Reemplaza el texto del
+ *            centro cada 10 s. Que es un duelo o un torneo se ve en el TAB.
  *   Pausa    panel con quien la pidio, cuanto queda y quien falta por seguir.
  *
  * Los paneles son un PMenu con dibujo propio (DuelUI_Draw): se manejan con [ ] y Enter como
@@ -42,6 +43,9 @@ static struct
 	unsigned	hash;			// del ultimo panel mandado
 	char		map_row[32];	// "Aceptar <mapa>"
 	char		join_row[2][32];	// "Entrar a <equipo>"
+	int			target;			// companero elegido en "Mi equipo" (numero de cliente + 1)
+	char		target_name[16];
+	char		team_row[12][32];
 } du[MAX_CLIENTS];
 
 static char		du_strip[256];
@@ -105,6 +109,96 @@ static void M_Du_Class (edict_t *ent, pmenu_t *p, int choice)	{ PMenu_Close (ent
 static void M_Du_Join0 (edict_t *ent, pmenu_t *p, int choice)	{ PMenu_Close (ent); M_Team_Join (ent, NULL, 11); }
 static void M_Du_Join1 (edict_t *ent, pmenu_t *p, int choice)	{ PMenu_Close (ent); M_Team_Join (ent, NULL, 12); }
 
+static void M_Du_Back (edict_t *ent, pmenu_t *p, int choice)	{ PMenu_Close (ent); DuelUI_Open (ent); }
+static void M_Du_MyTeam (edict_t *ent, pmenu_t *p, int choice);
+
+// el companero elegido, si ent sigue siendo capitan y el otro sigue en su equipo
+static edict_t *DuelUI_Mate (edict_t *ent)
+{
+	int		n = ent - g_edicts - 1, team = Ready_TeamOfPlayer (ent);
+	edict_t	*t;
+
+	if (team < 0 || Ready_CaptainOf (team) != ent || du[n].target < 1 || du[n].target > game.maxclients)
+		return NULL;
+	t = g_edicts + du[n].target;
+	if (!t->inuse || !t->client || t == ent || Ready_TeamOfPlayer (t) != team ||
+		strcmp (t->client->pers.netname, du[n].target_name))
+		return NULL;
+	return t;
+}
+
+static void M_Du_GiveCaptain (edict_t *ent, pmenu_t *p, int choice)
+{
+	edict_t *t = DuelUI_Mate (ent);
+
+	PMenu_Close (ent);
+	if (t)
+		Ready_PassCaptain (ent, t);
+	DuelUI_Open (ent);
+}
+
+static void M_Du_Bench (edict_t *ent, pmenu_t *p, int choice)
+{
+	edict_t *t = DuelUI_Mate (ent);
+
+	PMenu_Close (ent);
+	if (t)
+	{
+		safe_bprintf (PRINT_HIGH, "El capitan %s saco a %s del equipo.\n", ent->client->pers.netname,
+			t->client->pers.netname);
+		Player_ToSpectator (t);
+	}
+	M_Du_MyTeam (ent, NULL, 0);
+}
+
+static void M_Du_PickMate (edict_t *ent, pmenu_t *p, int choice)
+{
+	int n = ent - g_edicts - 1, slot = (int)(size_t)p->arg;
+
+	PMenu_Close (ent);
+	if (slot < 1 || slot > game.maxclients || !g_edicts[slot].inuse || !g_edicts[slot].client)
+		return;
+	du[n].target = slot;
+	Com_sprintf (du[n].target_name, sizeof(du[n].target_name), "%s", g_edicts[slot].client->pers.netname);
+
+	memset (ent->client->menu_cur, 0, sizeof(ent->client->menu_cur));
+	client_menu (ent, 4, du[n].target_name, PMENU_ALIGN_CENTER, NULL, NULL);
+	client_menu (ent, 7, "Hacerlo capitan", PMENU_ALIGN_CENTER, NULL, M_Du_GiveCaptain);
+	client_menu (ent, 8, "Mandar a espectador", PMENU_ALIGN_CENTER, NULL, M_Du_Bench);
+	client_menu (ent, 10, "Volver", PMENU_ALIGN_CENTER, NULL, M_Du_MyTeam);
+	client_menu (ent, 12, "*[ y ] mover, Enter elegir", PMENU_ALIGN_CENTER, NULL, NULL);
+	PMenu_Open (ent, ent->client->menu_cur, 7, MENU_MAX);
+}
+
+static void M_Du_MyTeam (edict_t *ent, pmenu_t *p, int choice)
+{
+	int		n = ent - g_edicts - 1, i, count = 0, row = 7, team = Ready_TeamOfPlayer (ent);
+	edict_t	*e;
+
+	PMenu_Close (ent);
+	if (team < 0 || Ready_CaptainOf (team) != ent)
+		return;
+
+	memset (ent->client->menu_cur, 0, sizeof(ent->client->menu_cur));
+	client_menu (ent, 4, "*Mi equipo", PMENU_ALIGN_CENTER, NULL, NULL);
+	client_menu (ent, 5, "elige a un companero", PMENU_ALIGN_CENTER, NULL, NULL);
+	for (i = 1; i <= game.maxclients && count < 12; i++)
+	{
+		e = g_edicts + i;
+		if (e == ent || !e->inuse || !e->client || Ready_TeamOfPlayer (e) != team)
+			continue;
+		Com_sprintf (du[n].team_row[count], sizeof(du[n].team_row[count]), "%.15s", e->client->pers.netname);
+		client_menu (ent, row++, du[n].team_row[count], PMENU_ALIGN_CENTER, (void *)(size_t)i, M_Du_PickMate);
+		count++;
+	}
+	if (!count)
+		client_menu (ent, row++, "(no hay companeros)", PMENU_ALIGN_CENTER, NULL, NULL);
+	row++;
+	client_menu (ent, row, "Volver", PMENU_ALIGN_CENTER, NULL, M_Du_Back);
+	client_menu (ent, row + 2, "*[ y ] mover, Enter elegir", PMENU_ALIGN_CENTER, NULL, NULL);
+	PMenu_Open (ent, ent->client->menu_cur, count ? 7 : row, MENU_MAX);
+}
+
 static void M_Du_More (edict_t *ent, pmenu_t *p, int choice)
 {
 	du_classic = true;
@@ -147,6 +241,9 @@ static void DuelUI_Rows (edict_t *ent, int state)
 		client_menu (ent, row++, "Pedir pausa", 0, NULL, M_Du_Pause);
 	if (act && (state == DU_PLAY || state == DU_PAUSE || state == DU_COUNT))
 		client_menu (ent, row++, "Cancelar partida", 0, NULL, M_Du_Cancel);
+
+	if (team >= 0 && cap == ent)
+		client_menu (ent, row++, "Mi equipo", 0, NULL, M_Du_MyTeam);
 
 	if (ent->flyingnun)
 		client_menu (ent, row++, "Dejar de observar", 0, NULL, M_Observe_Choose);
@@ -429,14 +526,9 @@ static void DuelUI_StripLine (char *out, int size, int y, qboolean alt, const ch
 
 static void DuelUI_UpdateStrip (int state)
 {
-	char		strip[256], line[48], key[28], *c;
-	const char	*name = Torneo_Name ();
+	char		strip[256], line[48];
 
 	strip[0] = '\0';
-	Com_sprintf (key, sizeof(key), "%.24s", name);
-	for (c = key; *c; c++)
-		if (*c == '"')
-			*c = '\'';
 
 	if (state == DU_WAITING)
 	{
@@ -450,16 +542,6 @@ static void DuelUI_UpdateStrip (int state)
 	}
 	else if (state == DU_PAUSE)
 		DuelUI_StripLine (strip, sizeof(strip), 36, true, "EN PAUSA (tecla B)");
-	else if (state == DU_PLAY || state == DU_COUNT)
-	{
-		if (key[0])
-		{
-			DuelUI_StripLine (strip, sizeof(strip), 36, true, "OFICIAL");
-			DuelUI_StripLine (strip, sizeof(strip), 46, false, key);
-		}
-		else
-			DuelUI_StripLine (strip, sizeof(strip), 36, true, "DUELO");
-	}
 
 	if (strcmp (strip, du_strip))
 	{

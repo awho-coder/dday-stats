@@ -1188,6 +1188,20 @@ qboolean Ready_RefCaptain (edict_t *ref, edict_t *target)
 	return true;
 }
 
+// el capitan le pasa la capitania a un companero
+void Ready_PassCaptain (edict_t *ent, edict_t *target)
+{
+	int team = Ready_TeamOf (ent);
+
+	if (team < 0 || Ready_Captain (team) != ent || Ready_TeamOf (target) != team || target == ent)
+		return;
+	if (Ready_Waiting ())
+		rd.ready[team] = false;		// el nuevo capitan lo vuelve a poner
+	Ready_Say ("%s le paso la capitania de %s.", ent->client->pers.netname, Ready_TeamName (team));
+	Ready_SetCaptain (target, team);
+	safe_centerprintf (target, "Ahora eres el capitan de %s.", Ready_TeamName (team));
+}
+
 // los dos equipos cambian de lado (solo antes de empezar); cada uno se lleva su capitan
 qboolean Ready_RefSwap (edict_t *ref)
 {

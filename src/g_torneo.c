@@ -1325,14 +1325,9 @@ static void M_Ref_Switch (edict_t *ent, pmenu_t *p, int choice)
 		Torneo_RefPlayerMenu (ent);
 }
 
-static void M_Ref_Spectate (edict_t *ent, pmenu_t *p, int choice)
+// saca a un jugador de su equipo y lo deja sin equipo (arbitro y capitan)
+void Player_ToSpectator (edict_t *t)
 {
-	edict_t *t = Torneo_Target (ent);
-
-	PMenu_Close (ent);
-	if (!t || !t->client->resp.team_on)
-		return;
-	safe_bprintf (PRINT_HIGH, "El arbitro (%s) mando a %s a espectador.\n", ent->client->pers.netname, t->client->pers.netname);
 	if (!t->deadflag && !t->client->limbo_mode && t->health > 0)
 		T_Damage (t, world, world, vec3_origin, t->s.origin, vec3_origin, t->health + 999, 0, DAMAGE_NO_PROTECTION,
 			MOD_CHANGETEAM);
@@ -1345,6 +1340,17 @@ static void M_Ref_Spectate (edict_t *ent, pmenu_t *p, int choice)
 	InitClientResp (t->client);
 	PutClientInServer (t);
 	SwitchToObserver (t);
+}
+
+static void M_Ref_Spectate (edict_t *ent, pmenu_t *p, int choice)
+{
+	edict_t *t = Torneo_Target (ent);
+
+	PMenu_Close (ent);
+	if (!t || !t->client->resp.team_on)
+		return;
+	safe_bprintf (PRINT_HIGH, "El arbitro (%s) mando a %s a espectador.\n", ent->client->pers.netname, t->client->pers.netname);
+	Player_ToSpectator (t);
 	if (t != ent)
 		Torneo_RefPlayerMenu (ent);
 }

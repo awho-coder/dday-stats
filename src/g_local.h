@@ -2729,6 +2729,8 @@ void Cmd_Pause_f (edict_t *ent);
 void Cmd_Resume_f (edict_t *ent);
 void Cmd_Cancel_f (edict_t *ent);
 void DuelUI_Init (void);
+void Ready_PassCaptain (edict_t *ent, edict_t *target);
+void Player_ToSpectator (edict_t *t);
 void Ready_ForceJoin (edict_t *ent, int team);
 qboolean Ready_TeamsLocked (void);
 qboolean Ready_JoinBlocked (edict_t *ent);

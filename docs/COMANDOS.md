@@ -605,7 +605,9 @@ Con `duel_ui 1` en duelo o torneo con `ready_mode 1`:
   quién está listo; abajo las acciones: entrar o cambiar de equipo, elegir clase, listos, cambiar mapa (lo propone un
   capitán y lo acepta el otro, también en duelo normal), pausa, cancelar, observar, árbitro y "Más opciones" (el menú de
   siempre). Se abre sola al aparecer en un equipo. `[` `]` mueven y Enter elige.
-- **Franja** arriba al centro: `CALENTAMIENTO`, quién falta, `OFICIAL` o `EN PAUSA`. Reemplaza el texto del centro.
+- **Franja** arriba al centro: `CALENTAMIENTO` y quién falta, o `EN PAUSA`; con la partida en juego no sale nada.
+  Reemplaza el texto del centro. El TAB dice `DUELO` o `TORNEO` (con el nombre del torneo).
+- **Mi equipo** (solo el capitán, en la sala): pasar la capitanía a un compañero o mandarlo a espectador.
 - **Panel de pausa:** quién la pidió, cuánto queda, pausas restantes y quién pidió seguir.
 - Todos los menús, el TAB y la pantalla final usan el panel militar.
 
