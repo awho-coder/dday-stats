@@ -135,6 +135,7 @@ static char *kf_factions[] = { "usa", "usm", "gbr", "grm", "ita", "jpn", "pol", 
 static kf_entry_t	kf_entries[KF_MAX_LINES];	// [0] is the oldest, it is drawn on top
 static int			kf_count;
 static char			kf_base[4096];
+static int			kf_level_len;	// largo de la barra del nivel, sin la franja del duelo
 static qboolean		kf_base_set;
 static qboolean		kf_dirty;		// the feed changed this frame: Killfeed_Frame sends it once (several deaths in a frame, one configstring)
 
@@ -733,6 +734,7 @@ void Killfeed_SetBase (char *statusbar)
 	gi.imageindex (KF_WITNESS);
 
 	KF_Compact (kf_base, sizeof (kf_base), statusbar);
+	kf_level_len = strlen (kf_base);
 	kf_base_set = true;
 	kf_count = 0;
 	kf_dirty = false;
@@ -744,8 +746,30 @@ void Killfeed_SetBase (char *statusbar)
 // the statusbar of the level changed during the map (control mode: the owner of the zone): the feed is kept
 void Killfeed_UpdateBase (char *statusbar)
 {
+	char	extra[256];
+
+	Com_sprintf (extra, sizeof(extra), "%s", kf_base + kf_level_len);	// la franja del duelo se mantiene
 	KF_Compact (kf_base, sizeof (kf_base), statusbar);
+	kf_level_len = strlen (kf_base);
+	if (kf_level_len + (int)strlen (extra) <= KF_BAR_MAX)
+		strcat (kf_base, extra);
 	kf_base_set = true;
+	kf_dirty = false;
+	gi.configstring (CS_STATUSBAR, kf_base);
+	KF_Send ();
+}
+
+
+// text at the end of the statusbar of the level (the strip of the duel interface); "" takes it away
+void Killfeed_SetExtra (const char *extra)
+{
+	if (!kf_base_set)
+		return;
+	kf_base[kf_level_len] = '\0';
+	if (kf_level_len + (int)strlen (extra) <= KF_BAR_MAX)
+		strcat (kf_base, extra);
+	else
+		gi.dprintf ("duel_ui: la franja no cabe en la barra de estado\n");
 	kf_dirty = false;
 	gi.configstring (CS_STATUSBAR, kf_base);
 	KF_Send ();

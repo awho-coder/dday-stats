@@ -88,6 +88,7 @@ GAME_OBJS =	\
 	g_objectives.o \
 	g_phys.o \
 	g_ready.o \
+	g_duelui.o \
 	g_save.o \
 	g_spawn.o \
 	g_statslog.o \
@@ -179,6 +180,8 @@ g_phys.o: g_phys.c g_local.h g_defines.h q_shared.h game.h p_menu.h \
  g_maps.h
 g_ready.o: g_ready.c g_local.h g_defines.h q_shared.h game.h \
  p_menu.h g_maps.h g_statslog.h x_fire.h
+g_duelui.o: g_duelui.c g_local.h g_defines.h q_shared.h game.h \
+  p_menu.h g_cmds.h
 g_torneo.o: g_torneo.c g_local.h g_defines.h q_shared.h game.h \
  p_menu.h g_maps.h
 g_save.o: g_save.c g_local.h g_defines.h q_shared.h game.h p_menu.h \

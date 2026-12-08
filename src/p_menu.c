@@ -111,6 +111,8 @@ void PMenu_Update(edict_t *ent)
 	pmenuhnd_t *hnd;
 	char *t;
 	qboolean alt = false;
+	qboolean panel;
+	int top = 32, first = -1, last = 0;
 
 
 	//JABot[start]
@@ -125,7 +127,36 @@ void PMenu_Update(edict_t *ent)
 
 	hnd = ent->client->menu;
 
-	strcpy(string, "xv 32 yv 8 picn inventory ");
+	// la sala y la pausa del duelo se dibujan aparte
+	if (DuelUI_Draw (ent, string, sizeof(string)))
+	{
+		gi.WriteByte (svc_layout);
+		gi.WriteString (string);
+		return;
+	}
+
+	// en duelo con duel_ui todos los menus van en el mismo panel militar que la sala y el TAB
+	panel = DuelUI_Active ();
+	if (panel)
+		strcpy(string, "xv 0 yv -46 picn " FFA_PIC_SCORE " ");
+	else
+		strcpy(string, "xv 32 yv 8 picn inventory ");
+
+	// en el panel las lineas usadas quedan centradas en su zona oscura (yv -18 a 224)
+	if (panel)
+	{
+		for (i = 0; i < hnd->num; i++)
+		{
+			t = hnd->entries[i].text;
+			if (!t || !*t || *t == '^')
+				continue;
+			if (first < 0)
+				first = i;
+			last = i;
+		}
+		if (first >= 0)
+			top = 103 - (first + last + 1) * 4;
+	}
 
 	for (i = 0, p = hnd->entries; i < hnd->num; i++, p++) {
 		if (!p->text || !*(p->text) || *p->text == '^')
@@ -135,7 +166,7 @@ void PMenu_Update(edict_t *ent)
 			alt = true;
 			t++;
 		}
-		sprintf(string + strlen(string), "yv %d ", 32 + i * 8);
+		sprintf(string + strlen(string), "yv %d ", top + i * 8);
 		if (p->align == PMENU_ALIGN_CENTER)
 			x = 196/2 - strlen(t)*4 + 64;
 		else if (p->align == PMENU_ALIGN_RIGHT)
@@ -147,7 +178,7 @@ void PMenu_Update(edict_t *ent)
 			x - ((hnd->cur == i) ? 8 : 0));
 
 		if (hnd->cur == i)
-			sprintf(string + strlen(string), "string2 \"\x0d%s\" ", t);
+			sprintf(string + strlen(string), panel ? "string2 \">%s\" " : "string2 \"\x0d%s\" ", t);
 		else if (alt)
 			sprintf(string + strlen(string), "string2 \"%s\" ", t);
 		else

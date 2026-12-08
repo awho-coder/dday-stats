@@ -31,7 +31,7 @@
 #define TORNEO_MAX			32
 #define TORNEO_MAPS			10
 #define TORNEO_PROP_SECS	60
-#define TORNEO_MENU_ROWS	24
+#define TORNEO_MENU_ROWS	MENU_MAX
 #define TORNEO_MENU_TOP		4		// primera fila (como el menu de equipos: dentro del portapapeles)
 #define TORNEO_REF_TRIES	3		// claves malas de "arbitro" antes de bloquearlo (hasta que se reconecte)
 #define TORNEO_LIST_ROWS	10		// torneos que caben en el menu
@@ -49,6 +49,11 @@ void Cmd_Cancel_f (edict_t *ent);
 void Cmd_Ready_f (edict_t *ent);
 void Cmd_NotReady_f (edict_t *ent);
 void Svcmd_ResetCountdown_f (void);
+void InitClientResp (gclient_t *client);
+void PutClientInServer (edict_t *ent);
+void SwitchToObserver (edict_t *ent);
+void DoObserverMode (edict_t *ent);
+static edict_t *Torneo_Target (edict_t *ent);
 qboolean Ready_RefStart (edict_t *ref);
 qboolean Ready_RefPause (edict_t *ref);
 qboolean Ready_RefResume (edict_t *ref);
@@ -93,7 +98,7 @@ static char		tn_maps[TORNEO_MAPS][32];
 static int		tn_nmaps;
 
 // arbitros: el que escribio "arbitro <clave rcon>" en la consola (dura hasta que se desconecta)
-enum { REF_NONE, REF_RESET, REF_END, REF_MAP };
+enum { REF_NONE, REF_RESET, REF_END, REF_MAP, REF_KICK };
 static struct
 {
 	qboolean	on;
@@ -102,7 +107,11 @@ static struct
 	qboolean	set_minutes;	// el menu de minutos cambia los del torneo activo (no activa uno)
 	char		key[64];		// torneo elegido en el menu (activar)
 	char		map[32];		// mapa elegido ("" = el actual)
+	int			target;			// jugador elegido en "Jugadores" (numero de cliente + 1)
+	char		target_name[16];	// para no actuar sobre otro que tomo su lugar
 } tn_ref[MAX_CLIENTS];
+
+static qboolean	tn_muted[MAX_CLIENTS];	// silenciados por el arbitro (hasta que se desconecten)
 
 // textos del menu de cada jugador (el menu guarda punteros)
 static char		tn_text[MAX_CLIENTS][TORNEO_MENU_ROWS][32];
@@ -494,6 +503,7 @@ Cada frame
 // al cargar cada mapa
 void Torneo_LevelStart (void)
 {
+	tn.prop_map[0] = '\0';	// una propuesta de mapa no pasa al mapa siguiente
 	tn.checked = false;
 	tn.prop_map[0] = '\0';
 }
@@ -604,10 +614,13 @@ static void Torneo_ChangeMap (const char *map_in, const char *why)
 
 	Com_sprintf (map, sizeof(map), "%s", map_in);	// puede ser tn.prop_map, que se borra
 	safe_bprintf (PRINT_HIGH, "%s: se cambia a %s.\n", why, map);
-	gi.cvar_forceset ("sv_maplist", map);
 	tn.prop_map[0] = '\0';
-	Com_sprintf (tn.map, sizeof(tn.map), "%s", map);
-	Torneo_Save ();
+	if (tn.active)		// el torneo se queda en este mapa; en un duelo normal no se toca la rotacion
+	{
+		gi.cvar_forceset ("sv_maplist", map);
+		Com_sprintf (tn.map, sizeof(tn.map), "%s", map);
+		Torneo_Save ();
+	}
 	gi.AddCommandString (va ("map %s\n", map));
 }
 
@@ -725,6 +738,11 @@ void Torneo_OpenMenu (edict_t *ent)
 
 	if (!ent->client || ent->ai)
 		return;
+	if (DuelUI_Active () && !level.intermissiontime)
+	{
+		DuelUI_Open (ent);
+		return;
+	}
 	if (!tn.active)
 	{
 		if (Torneo_IsRef (ent))
@@ -814,6 +832,17 @@ void Torneo_OpenMenu (edict_t *ent)
 	PMenu_Open (ent, ent->client->menu_cur, first, MENU_MAX);
 }
 
+// para la sala (g_duelui.c)
+const char *Torneo_PendingMap (int team)
+{
+	return Torneo_PropFresh () && tn.prop_team != team ? tn.prop_map : NULL;
+}
+
+void Torneo_OpenMapMenu (edict_t *ent)	{ M_Tn_Maps (ent, NULL, 0); }
+void Torneo_AcceptMap (edict_t *ent)	{ M_Tn_Accept (ent, NULL, 0); }
+void Torneo_OpenRefMenu (edict_t *ent)	{ M_Ref_Open (ent, NULL, 0); }
+qboolean Torneo_IsReferee (edict_t *ent)	{ return Torneo_IsRef (ent); }
+
 /*
 =================
 Arbitro: "arbitro <clave rcon>" en la consola y su menu
@@ -833,7 +862,10 @@ void Torneo_ClientDisconnect (edict_t *ent)
 	int i = ent - g_edicts - 1;
 
 	if (i >= 0 && i < MAX_CLIENTS)
+	{
 		memset (&tn_ref[i], 0, sizeof(tn_ref[i]));
+		tn_muted[i] = false;
+	}
 }
 
 static const char *Torneo_RconPassword (void)
@@ -935,6 +967,7 @@ static void Torneo_RefFoot (edict_t *ent, int row)
 
 static void M_Ref_Minutes (edict_t *ent, pmenu_t *p, int choice);
 static void Torneo_RefMinutesMenu (edict_t *ent);
+static void Torneo_RefConfirm (edict_t *ent, int what, const char *line1, const char *line2, const char *yes);
 
 static void M_Ref_MapPickStart (edict_t *ent, pmenu_t *p, int choice)
 {
@@ -1032,9 +1065,19 @@ static void M_Ref_Minutes (edict_t *ent, pmenu_t *p, int choice)
 		return;
 	}
 
-	// cambiar los minutos del torneo activo (desde la proxima partida)
+	// duelo sin torneo: los minutos van directo a ready_time
 	if (!tn.active)
+	{
+		if (v < 2)
+			return;
+		gi.cvar_forceset ("ready_time", va ("%d", v - 2));
+		safe_bprintf (PRINT_HIGH, "El arbitro (%s) puso los duelos en %s%s.\n", ent->client->pers.netname,
+			Torneo_MinutesText (v - 2), Ready_MatchInProgress () ? " (desde la proxima partida)" : "");
+		Torneo_RefMenu (ent);
 		return;
+	}
+
+	// cambiar los minutos del torneo activo (desde la proxima partida)
 	if (v == 1)
 	{
 		Torneo_LoadList ();
@@ -1063,10 +1106,13 @@ static void Torneo_RefMinutesMenu (edict_t *ent)
 
 	Torneo_ClearMenu (ent);
 	client_menu (ent, row++, "*Minutos por partida", PMENU_ALIGN_CENTER, NULL, NULL);
-	client_menu (ent, row, Torneo_Row (ent, row, "%.24s", REF (ent).set_minutes ? Torneo_Name () : REF (ent).key),
+	client_menu (ent, row, Torneo_Row (ent, row, "%.24s", !REF (ent).set_minutes ? REF (ent).key :
+		tn.active ? Torneo_Name () : "duelo"),
 		PMENU_ALIGN_CENTER, NULL, NULL);
 	row += 2;
-	if (fm >= 0)
+	if (REF (ent).set_minutes && !tn.active)
+		;		// duelo sin torneo: solo las opciones fijas
+	else if (fm >= 0)
 		client_menu (ent, row, Torneo_Row (ent, row, "De la ficha (%s)", Torneo_MinutesText (fm)), PMENU_ALIGN_CENTER, (void *)1, M_Ref_Minutes);
 	else
 		client_menu (ent, row, Torneo_Row (ent, row, "Los del server (%s)", Torneo_MinutesText (-1)), PMENU_ALIGN_CENTER, (void *)1, M_Ref_Minutes);
@@ -1089,6 +1135,22 @@ static void M_Ref_SetMinutes (edict_t *ent, pmenu_t *p, int choice)
 
 // --- confirmar lo que corta una partida
 
+// el jugador elegido en "Jugadores", si sigue siendo el mismo
+static edict_t *Torneo_Target (edict_t *ent)
+{
+	edict_t *t;
+
+	if (REF (ent).target < 1 || REF (ent).target > game.maxclients)
+		return NULL;
+	t = g_edicts + REF (ent).target;
+	if (!t->inuse || !t->client || strcmp (t->client->pers.netname, REF (ent).target_name))
+	{
+		safe_cprintf (ent, PRINT_HIGH, "Ese jugador ya no esta.\n");
+		return NULL;
+	}
+	return t;
+}
+
 static void M_Ref_Yes (edict_t *ent, pmenu_t *p, int choice)
 {
 	int		what = REF (ent).confirm;
@@ -1096,7 +1158,19 @@ static void M_Ref_Yes (edict_t *ent, pmenu_t *p, int choice)
 
 	PMenu_Close (ent);
 	REF (ent).confirm = REF_NONE;
-	if (what == REF_RESET)
+	if (what == REF_KICK)
+	{
+		edict_t *t = Torneo_Target (ent);
+
+		if (!t)
+			return;
+		safe_bprintf (PRINT_HIGH, "El arbitro (%s) expulso a %s.\n", ent->client->pers.netname, t->client->pers.netname);
+		gi.dprintf ("arbitro: %s expulso a %s (%s)\n", ent->client->pers.netname, t->client->pers.netname,
+			Info_ValueForKey (t->client->pers.userinfo, "ip"));
+		Ready_Kicked (t - g_edicts - 1);	// no pausa ni vuelve solo a su equipo
+		gi.AddCommandString (va ("kick %d\n", (int)(t - g_edicts - 1)));
+	}
+	else if (what == REF_RESET)
 	{
 		if (!Ready_MatchInProgress ())
 			return;
@@ -1109,7 +1183,7 @@ static void M_Ref_Yes (edict_t *ent, pmenu_t *p, int choice)
 		Torneo_End ();
 		tn_reply = NULL;
 	}
-	else if (what == REF_MAP && tn.active && REF (ent).map[0])
+	else if (what == REF_MAP && REF (ent).map[0])
 	{
 		Com_sprintf (why, sizeof(why), "El arbitro (%s)", ent->client->pers.netname);
 		Torneo_ChangeMap (REF (ent).map, why);
@@ -1157,7 +1231,7 @@ static void M_Ref_MapPick (edict_t *ent, pmenu_t *p, int choice)
 	const char *map = (const char *)p->arg;
 
 	PMenu_Close (ent);
-	if (!map || !tn.active)
+	if (!map)
 		return;
 	Com_sprintf (REF (ent).map, sizeof(REF (ent).map), "%s", map);
 	if (Ready_MatchInProgress ())
@@ -1221,9 +1295,260 @@ static void M_Ref_Leave (edict_t *ent, pmenu_t *p, int choice)
 	safe_bprintf (PRINT_HIGH, "%s ya no es arbitro.\n", ent->client->pers.netname);
 }
 
+// --- jugadores: capitan, cambiar de equipo, a espectador, silenciar, expulsar
+
+static void Torneo_RefPlayerMenu (edict_t *ent);
+static void M_Ref_Players (edict_t *ent, pmenu_t *p, int choice);
+static void M_Ref_Add0 (edict_t *ent, pmenu_t *p, int choice);
+static void M_Ref_Add1 (edict_t *ent, pmenu_t *p, int choice);
+
+static void M_Ref_MakeCaptain (edict_t *ent, pmenu_t *p, int choice)
+{
+	edict_t *t = Torneo_Target (ent);
+
+	PMenu_Close (ent);
+	if (t)
+		Ready_RefCaptain (ent, t);
+	Torneo_RefPlayerMenu (ent);
+}
+
+static void M_Ref_Switch (edict_t *ent, pmenu_t *p, int choice)
+{
+	edict_t *t = Torneo_Target (ent);
+
+	PMenu_Close (ent);
+	if (!t || !t->client->resp.team_on)
+		return;
+	safe_bprintf (PRINT_HIGH, "El arbitro (%s) cambia de equipo a %s.\n", ent->client->pers.netname, t->client->pers.netname);
+	Teamswitch_Player (t);
+	if (t != ent)
+		Torneo_RefPlayerMenu (ent);
+}
+
+static void M_Ref_Spectate (edict_t *ent, pmenu_t *p, int choice)
+{
+	edict_t *t = Torneo_Target (ent);
+
+	PMenu_Close (ent);
+	if (!t || !t->client->resp.team_on)
+		return;
+	safe_bprintf (PRINT_HIGH, "El arbitro (%s) mando a %s a espectador.\n", ent->client->pers.netname, t->client->pers.netname);
+	if (!t->deadflag && !t->client->limbo_mode && t->health > 0)
+		T_Damage (t, world, world, vec3_origin, t->s.origin, vec3_origin, t->health + 999, 0, DAMAGE_NO_PROTECTION,
+			MOD_CHANGETEAM);
+	PMenu_Close (t);
+	t->flyingnun = false;
+	t->client->chasetarget = NULL;
+	t->client->resp.mos = NONE;
+	t->client->resp.team_on = NULL;
+	t->client->resp.AlreadySpawned = false;
+	InitClientResp (t->client);
+	PutClientInServer (t);
+	SwitchToObserver (t);
+	if (t != ent)
+		Torneo_RefPlayerMenu (ent);
+}
+
+static void M_Ref_Mute (edict_t *ent, pmenu_t *p, int choice)
+{
+	edict_t		*t = Torneo_Target (ent);
+	qboolean	*m;
+
+	PMenu_Close (ent);
+	if (!t)
+		return;
+	m = &tn_muted[t - g_edicts - 1];
+	*m = !*m;
+	safe_bprintf (PRINT_HIGH, "El arbitro (%s) %s a %s.\n", ent->client->pers.netname,
+		*m ? "silencio" : "le devolvio el chat", t->client->pers.netname);
+	Torneo_RefPlayerMenu (ent);
+}
+
+static void M_Ref_Kick (edict_t *ent, pmenu_t *p, int choice)
+{
+	PMenu_Close (ent);
+	Torneo_RefConfirm (ent, REF_KICK, "Expulsar del server a", REF (ent).target_name, "Si, expulsar");
+}
+
+static void Torneo_RefPlayerMenu (edict_t *ent)
+{
+	int		row = TORNEO_MENU_TOP, first, team;
+	edict_t	*t = Torneo_Target (ent);
+
+	if (!t)
+		return;
+	team = Ready_TeamOfPlayer (t);
+
+	Torneo_ClearMenu (ent);
+	client_menu (ent, row, Torneo_Row (ent, row, "%.24s", t->client->pers.netname), PMENU_ALIGN_CENTER, NULL, NULL);
+	row++;
+	client_menu (ent, row, Torneo_Row (ent, row, "%.14s%s", team >= 0 ? team_list[team]->teamname : "Sin equipo",
+		team >= 0 && Ready_CaptainOf (team) == t ? ", capitan" : ""), PMENU_ALIGN_CENTER, NULL, NULL);
+	row += 2;
+	first = row;
+	if (team >= 0 && Ready_ModeOn () && Ready_CaptainOf (team) != t)
+		client_menu (ent, row++, "Hacer capitan", PMENU_ALIGN_CENTER, NULL, M_Ref_MakeCaptain);
+	if (team >= 0)
+	{
+		client_menu (ent, row, Torneo_Row (ent, row, "Pasar a %.14s", team_list[!team]->teamname), PMENU_ALIGN_CENTER,
+			NULL, M_Ref_Switch);
+		row++;
+		client_menu (ent, row++, "Mandar a espectador", PMENU_ALIGN_CENTER, NULL, M_Ref_Spectate);
+	}
+	else
+	{
+		client_menu (ent, row, Torneo_Row (ent, row, "Meter a %.14s", team_list[0]->teamname), PMENU_ALIGN_CENTER,
+			NULL, M_Ref_Add0);
+		row++;
+		client_menu (ent, row, Torneo_Row (ent, row, "Meter a %.14s", team_list[1]->teamname), PMENU_ALIGN_CENTER,
+			NULL, M_Ref_Add1);
+		row++;
+	}
+	client_menu (ent, row++, tn_muted[t - g_edicts - 1] ? "Dejar que escriba" : "Silenciar el chat",
+		PMENU_ALIGN_CENTER, NULL, M_Ref_Mute);
+	if (t != ent)
+		client_menu (ent, row++, "Expulsar...", PMENU_ALIGN_CENTER, NULL, M_Ref_Kick);
+	row++;
+	client_menu (ent, row, "Volver", PMENU_ALIGN_CENTER, NULL, M_Ref_Players);
+	Torneo_RefFoot (ent, row);
+	PMenu_Open (ent, ent->client->menu_cur, first, MENU_MAX);
+}
+
+// el que esta sin equipo (o mirando) entra aunque los equipos esten bloqueados
+static void Torneo_RefAdd (edict_t *ent, int team)
+{
+	edict_t *t = Torneo_Target (ent);
+
+	PMenu_Close (ent);
+	if (!t || t->client->resp.team_on == team_list[team])
+		return;
+	safe_bprintf (PRINT_HIGH, "El arbitro (%s) mete a %s en %s.\n", ent->client->pers.netname, t->client->pers.netname,
+		team_list[team]->teamname);
+	if (t->flyingnun)
+		DoObserverMode (t);		// primero deja de observar
+	Ready_ForceJoin (t, team);
+	if (t != ent)
+		Torneo_RefPlayerMenu (ent);
+}
+
+static void M_Ref_Add0 (edict_t *ent, pmenu_t *p, int choice)	{ Torneo_RefAdd (ent, 0); }
+static void M_Ref_Add1 (edict_t *ent, pmenu_t *p, int choice)	{ Torneo_RefAdd (ent, 1); }
+
+// --- cambiar capitanes: los dos equipos en una lista, se elige al nuevo
+
+static void M_Ref_Captains (edict_t *ent, pmenu_t *p, int choice);
+
+static void M_Ref_PickCaptain (edict_t *ent, pmenu_t *p, int choice)
+{
+	int slot = (int)(size_t)p->arg;
+
+	PMenu_Close (ent);
+	if (slot >= 1 && slot <= game.maxclients && g_edicts[slot].inuse && g_edicts[slot].client)
+		Ready_RefCaptain (ent, g_edicts + slot);
+	M_Ref_Captains (ent, NULL, 0);
+}
+
+static void M_Ref_Captains (edict_t *ent, pmenu_t *p, int choice)
+{
+	int		row = TORNEO_MENU_TOP, i, t, n, first = -1;
+	edict_t	*e;
+
+	PMenu_Close (ent);
+	Torneo_ClearMenu (ent);
+	client_menu (ent, row++, "*Cambiar capitanes", PMENU_ALIGN_CENTER, NULL, NULL);
+	client_menu (ent, row++, "elige al nuevo", PMENU_ALIGN_CENTER, NULL, NULL);
+	row++;
+	for (t = 0; t < 2; t++)
+	{
+		client_menu (ent, row, Torneo_Row (ent, row, "*%.20s", team_list[t]->teamname), PMENU_ALIGN_CENTER, NULL, NULL);
+		row++;
+		for (i = 1, n = 0; i <= game.maxclients && n < 8; i++)
+		{
+			e = g_edicts + i;
+			if (!e->inuse || !e->client || e->ai || Ready_TeamOfPlayer (e) != t)
+				continue;
+			if (first < 0)
+				first = row;
+			client_menu (ent, row, Torneo_Row (ent, row, "%c %-16.16s", Ready_CaptainOf (t) == e ? '*' : ' ',
+				e->client->pers.netname), PMENU_ALIGN_CENTER, (void *)(size_t)i, M_Ref_PickCaptain);
+			row++;
+			n++;
+		}
+		if (!n)
+			client_menu (ent, row++, "(sin jugadores)", PMENU_ALIGN_CENTER, NULL, NULL);
+		row++;
+	}
+	client_menu (ent, row, "Volver", PMENU_ALIGN_CENTER, NULL, M_Ref_Open);
+	Torneo_RefFoot (ent, row);
+	PMenu_Open (ent, ent->client->menu_cur, first < 0 ? row : first, MENU_MAX);
+}
+
+static void M_Ref_PickPlayer (edict_t *ent, pmenu_t *p, int choice)
+{
+	int slot = (int)(size_t)p->arg;
+
+	PMenu_Close (ent);
+	if (slot < 1 || slot > game.maxclients || !g_edicts[slot].inuse || !g_edicts[slot].client)
+		return;
+	REF (ent).target = slot;
+	Com_sprintf (REF (ent).target_name, sizeof(REF (ent).target_name), "%s", g_edicts[slot].client->pers.netname);
+	Torneo_RefPlayerMenu (ent);
+}
+
+static void M_Ref_Players (edict_t *ent, pmenu_t *p, int choice)
+{
+	int		row = TORNEO_MENU_TOP, i, t, team;
+	edict_t	*e;
+
+	PMenu_Close (ent);
+	Torneo_ClearMenu (ent);
+	client_menu (ent, row++, "*Jugadores", PMENU_ALIGN_CENTER, NULL, NULL);
+	row++;
+	// por equipo y al final los sin equipo; los bots no salen
+	for (t = 0; t < 3; t++)
+		for (i = 1; i <= game.maxclients && row < TORNEO_MENU_TOP + 20; i++)
+		{
+			e = g_edicts + i;
+			if (!e->inuse || !e->client || e->ai)
+				continue;
+			team = Ready_TeamOfPlayer (e);
+			if ((team < 0 ? 2 : team) != t)
+				continue;
+			client_menu (ent, row, Torneo_Row (ent, row, "%-15.15s %6.6s", e->client->pers.netname,
+				team >= 0 ? team_list[team]->teamname : "--"), PMENU_ALIGN_CENTER, (void *)(size_t)i, M_Ref_PickPlayer);
+			row++;
+		}
+	row++;
+	client_menu (ent, row, "Volver", PMENU_ALIGN_CENTER, NULL, M_Ref_Open);
+	Torneo_RefFoot (ent, row);
+	PMenu_Open (ent, ent->client->menu_cur, TORNEO_MENU_TOP + 2, MENU_MAX);
+}
+
+static void M_Ref_Swap (edict_t *ent, pmenu_t *p, int choice)
+{
+	PMenu_Close (ent);
+	if (!Ready_RefSwap (ent))
+		safe_cprintf (ent, PRINT_HIGH, "Solo se cambia de lado antes de empezar.\n");
+}
+
+static void M_Ref_Pauses (edict_t *ent, pmenu_t *p, int choice)
+{
+	PMenu_Close (ent);
+	Ready_RefResetPauses (ent);
+	Torneo_RefMenu (ent);
+}
+
+static void M_Ref_Lock (edict_t *ent, pmenu_t *p, int choice)
+{
+	PMenu_Close (ent);
+	Ready_RefLock (ent);
+	Torneo_RefMenu (ent);
+}
+
 static void Torneo_RefMenu (edict_t *ent)
 {
 	int			row = TORNEO_MENU_TOP, first;
+	qboolean	duel = Ready_ModeOn ();
 	qboolean	in_match = Ready_MatchInProgress ();
 
 	if (!Torneo_IsRef (ent))
@@ -1234,47 +1559,66 @@ static void Torneo_RefMenu (edict_t *ent)
 
 	Torneo_ClearMenu (ent);
 	client_menu (ent, row++, "*Arbitro", PMENU_ALIGN_CENTER, NULL, NULL);
-	if (tn.active)
-	{
-		client_menu (ent, row, Torneo_Row (ent, row, "%.24s", Torneo_Name ()), PMENU_ALIGN_CENTER, NULL, NULL);
-		row++;
-		client_menu (ent, row, Torneo_Row (ent, row, "%.12s, %s", level.mapname, Torneo_MinutesText (tn.minutes)),
-			PMENU_ALIGN_CENTER, NULL, NULL);
-		row += 2;
-		client_menu (ent, row++, level.intermissiontime ? "Partida terminada" : Ready_Paused () ? "*EN PAUSA" :
-			countdownActive ? "Cuenta regresiva" : Ready_Started () ? "En juego" : "Calentamiento", PMENU_ALIGN_CENTER, NULL, NULL);
-	}
-	else
-		client_menu (ent, row++, "Sin torneo activo", PMENU_ALIGN_CENTER, NULL, NULL);
+	client_menu (ent, row, Torneo_Row (ent, row, "%.24s", tn.active ? Torneo_Name () :
+		duel ? "Duelo normal" : "Sin torneo activo"), PMENU_ALIGN_CENTER, NULL, NULL);
 	row++;
+	client_menu (ent, row, Torneo_Row (ent, row, "%.10s - %s", level.mapname,
+		level.intermissiontime ? "terminada" : Ready_Paused () ? "EN PAUSA" : countdownActive ? "cuenta" :
+		Ready_Started () ? "en juego" : "calentamiento"), PMENU_ALIGN_CENTER, NULL, NULL);
+	row += 2;
 	first = row;
 
+	// la partida
+	if (Ready_Waiting ())
+		client_menu (ent, row++, "Empezar ya (sin ready)", PMENU_ALIGN_CENTER, NULL, M_Ref_Start);
+	if (Ready_Paused ())
+		client_menu (ent, row++, "Sacar la pausa", PMENU_ALIGN_CENTER, NULL, M_Ref_Resume);
+	else if (Ready_InPlayNow ())
+		client_menu (ent, row++, "Pausar", PMENU_ALIGN_CENTER, NULL, M_Ref_Pause);
+	if (duel && in_match)
+		client_menu (ent, row++, "Reiniciar partida", PMENU_ALIGN_CENTER, NULL, M_Ref_Reset);
+	if (duel && Ready_Started ())
+		client_menu (ent, row++, "Devolver las pausas", PMENU_ALIGN_CENTER, NULL, M_Ref_Pauses);
+
+	// jugadores y mapa
+	client_menu (ent, row++, "Jugadores...", PMENU_ALIGN_CENTER, NULL, M_Ref_Players);
+	if (duel)
+	{
+		client_menu (ent, row++, "Cambiar capitanes...", PMENU_ALIGN_CENTER, NULL, M_Ref_Captains);
+		client_menu (ent, row++, Ready_TeamsLocked () ? "Abrir los equipos" : "Bloquear los equipos",
+			PMENU_ALIGN_CENTER, NULL, M_Ref_Lock);
+	}
+	if (Ready_Waiting ())
+		client_menu (ent, row++, "Cambiar de lado", PMENU_ALIGN_CENTER, NULL, M_Ref_Swap);
+	client_menu (ent, row++, "Cambiar mapa...", PMENU_ALIGN_CENTER, NULL, M_Ref_Maps);
+	if (duel)
+		client_menu (ent, row++, "Minutos...", PMENU_ALIGN_CENTER, NULL, M_Ref_SetMinutes);
+	row++;
+
+	// el torneo
 	if (!tn.active)
 		client_menu (ent, row++, "Activar torneo...", PMENU_ALIGN_CENTER, NULL, M_Ref_List);
 	else
 	{
-		if (Ready_Waiting ())
-			client_menu (ent, row++, "Empezar ya (sin ready)", PMENU_ALIGN_CENTER, NULL, M_Ref_Start);
-		if (Ready_Paused ())
-			client_menu (ent, row++, "Sacar la pausa", PMENU_ALIGN_CENTER, NULL, M_Ref_Resume);
-		else if (Ready_InPlayNow ())
-			client_menu (ent, row++, "Pausar", PMENU_ALIGN_CENTER, NULL, M_Ref_Pause);
-		if (in_match)
-			client_menu (ent, row++, "Reiniciar partida", PMENU_ALIGN_CENTER, NULL, M_Ref_Reset);
-		client_menu (ent, row++, "Cambiar mapa...", PMENU_ALIGN_CENTER, NULL, M_Ref_Maps);
-		client_menu (ent, row++, "Minutos...", PMENU_ALIGN_CENTER, NULL, M_Ref_SetMinutes);
 		if (!in_match)
 			client_menu (ent, row++, "Cambiar torneo...", PMENU_ALIGN_CENTER, NULL, M_Ref_List);
 		client_menu (ent, row++, tn.end_pending ? "*Termina al acabar" : "Terminar torneo", PMENU_ALIGN_CENTER, NULL,
 			tn.end_pending ? NULL : M_Ref_End);
-		row++;
-		client_menu (ent, row++, "Menu de jugadores", PMENU_ALIGN_CENTER, NULL, M_Ref_Player);
 	}
 	row++;
+	if (duel)
+		client_menu (ent, row++, "Volver a la sala", PMENU_ALIGN_CENTER, NULL, M_Ref_Player);
 	client_menu (ent, row++, "Dejar de ser arbitro", PMENU_ALIGN_CENTER, NULL, M_Ref_Leave);
 	client_menu (ent, row, "Cerrar", PMENU_ALIGN_CENTER, NULL, M_Tn_Close);
 	Torneo_RefFoot (ent, row);
 	PMenu_Open (ent, ent->client->menu_cur, first, MENU_MAX);
+}
+
+qboolean Torneo_Muted (edict_t *ent)
+{
+	int i = ent - g_edicts - 1;
+
+	return i >= 0 && i < MAX_CLIENTS && tn_muted[i];
 }
 
 void Cmd_TorneoMenu_f (edict_t *ent)

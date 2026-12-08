@@ -45,10 +45,38 @@ extern int freeze_remaining;
 // kernel: to disable map voting when forcing to change a map
 extern qboolean disable_mapvoting;
 
+// pasa a un jugador al otro equipo (sv switch y el menu del arbitro)
+void Teamswitch_Player (edict_t *ent)
+{
+	int team;
+
+	if (!ent->inuse || !ent->client || G_IsFFA() || !ent->client->resp.team_on)
+		return;
+
+	team = (ent->client->resp.team_on->index+1)%2;
+
+	// solo se mata al que esta en el mapa
+	if (ent->client->resp.AlreadySpawned && !ent->client->limbo_mode && !ent->deadflag) // used choose_team cmd
+	{
+		if (ent->health ==100)
+			T_Damage(ent, world, world, vec3_origin, ent->s.origin, vec3_origin, ent->health + 999, 0, DAMAGE_NO_PROTECTION, MOD_CHANGETEAM);
+		else
+			T_Damage(ent, world, world, vec3_origin, ent->s.origin, vec3_origin, ent->health + 999, 0, DAMAGE_NO_PROTECTION, MOD_CHANGETEAM_WOUNDED);
+	}
+
+	ent->client->resp.team_on=team_list[team];
+	safe_bprintf(PRINT_HIGH, "%s has been switched to team %s.\n", ent->client->pers.netname, ent->client->resp.team_on->teamname);
+
+	ent->client->resp.mos = INFANTRY;
+	ent->client->resp.changeteam = true;
+	ent->client->forcespawn = level.time + .5;//faf: fixes standing corpse bug
+
+	M_ChooseMOS(ent);
+}
+
 void Svcmd_Teamswitch_f (void)
 {
-	int cl_num, team;
-	edict_t *ent;
+	int cl_num;
 
 	if (!strcmp (gi.argv(2), ""))
 	{
@@ -57,53 +85,10 @@ void Svcmd_Teamswitch_f (void)
 	}
 
 	cl_num = atoi(gi.argv(2));
-
-	ent = g_edicts + 1 + cl_num;
-	if (!ent->inuse)
+	if (cl_num < 0 || cl_num >= game.maxclients)
 		return;
 
-	if (!ent->client)
-		return;
-
-	if (G_IsFFA())
-		return;
-
-	if (ent->client->resp.team_on)
-	{
-		team = (ent->client->resp.team_on->index+1)%2;
-	}
-	else
-		return;
-
-
-
-
-	if (ent->client->resp.AlreadySpawned) // used choose_team cmd
-	{
-		if (ent->health ==100)
-			T_Damage(ent, world, world, vec3_origin, ent->s.origin, vec3_origin, ent->health + 999, 0, DAMAGE_NO_PROTECTION, MOD_CHANGETEAM);
-		else
-			T_Damage(ent, world, world, vec3_origin, ent->s.origin, vec3_origin, ent->health + 999, 0, DAMAGE_NO_PROTECTION, MOD_CHANGETEAM_WOUNDED);
-	}
-	
-
-	ent->client->resp.team_on=team_list[team];
-	safe_bprintf(PRINT_HIGH, "%s has been switched to team %s.\n", ent->client->pers.netname, ent->client->resp.team_on->teamname);
-
-
-	ent->client->resp.mos = NONE; // reset MOS
-
-	ent->client->resp.mos = INFANTRY;
-	ent->client->resp.changeteam = true;
-	ent->client->forcespawn = level.time + .5;//faf: fixes standing corpse bug
-
-
-	M_ChooseMOS(ent);
-
-	return;
-
-
-
+	Teamswitch_Player (g_edicts + 1 + cl_num);
 }
 
 void Svcmd_Teams_f (void)
