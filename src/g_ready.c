@@ -63,7 +63,6 @@ static cvar_t	*pause_auto;	// 1 = pausa sola cuando se desconecta un jugador de 
 
 #define READY_MAX_DROPPED	16
 #define READY_RESUME_SECS	5
-#define READY_PAUSE_REF		-2		// pausa del arbitro: sin tiempo, solo el (o sv ready seguir) la saca
 #define READY_CANCEL_SECS	30
 
 typedef struct
@@ -92,12 +91,16 @@ static struct
 	qboolean	resume_ok[2];	// el capitan escribio seguir
 	int			pauses_used[2];
 	float		next_center;
+	qboolean	locked;			// el arbitro bloqueo los equipos (hasta que los abra o cambie el mapa)
+	int			pause_serial;	// cuenta las pausas (la interfaz abre su panel una vez por pausa)
 
 	float		cancel_at[2];	// level.time del "cancelar" de cada capitan (0 = no)
 
 	ready_dropped_t	dropped[READY_MAX_DROPPED];	// se cayeron con la partida empezada
 	int			kicked;			// numero de cliente + 1 echado por votacion (no pausa ni vuelve solo)
 } rd;
+
+static qboolean	ready_forced;	// entrada a un equipo que el bloqueo deja pasar (arbitro o el que vuelve)
 
 void Ready_Init (void)
 {
@@ -107,6 +110,7 @@ void Ready_Init (void)
 	pause_max = gi.cvar ("pause_max", "2", 0);
 	pause_time = gi.cvar ("pause_time", "120", 0);
 	pause_auto = gi.cvar ("pause_auto", "1", 0);
+	DuelUI_Init ();
 }
 
 // al cargar cada mapa
@@ -207,6 +211,9 @@ void Ready_CenterPrint (edict_t *ent)
 	int		t;
 	edict_t	*cap;
 
+	if (DuelUI_Active ())		// la franja y la sala reemplazan este texto
+		return;
+
 	for (t = 0; t < 2; t++)
 	{
 		cap = Ready_Captain (t);
@@ -276,7 +283,8 @@ static void Ready_CaptainLeft (int team, edict_t *old, const char *why)
 		Ready_Say ("%s %s: el capitan de %s ahora es otro.", old->client->pers.netname, why, Ready_TeamName (team));
 		Ready_SetCaptain (e, team);
 		safe_centerprintf (e, "Ahora eres el capitan de %s.\n\n%s", Ready_TeamName (team),
-			Ready_Waiting () ? "Pon Listos en el menu Duelo/Torneo\n(menuduelo) o escribe ready." :
+			Ready_Waiting () ? (DuelUI_Active () ? "Marca Listos en el menu (tecla B)." :
+			"Pon Listos en el menu Duelo/Torneo\n(menuduelo) o escribe ready.") :
 			"Pausa, seguir y cancelar\nlos manejas tu.");
 		if (Ready_Waiting ())
 			Ready_CenterAll ();
@@ -378,10 +386,18 @@ static void Ready_Set (edict_t *ent, qboolean on)
 		rd.next_remind = 0;
 	}
 
-	if (on)
+	if (on && !DuelUI_Active ())
 		safe_cprintf (ent, PRINT_HIGH, "Si no estaban listos, escribe nolisto para deshacerlo.\n");
 
-	if (!on)
+	if (DuelUI_Active ())		// sin pedir que escriban nada: se elige en el menu
+	{
+		if (!on)
+			Ready_Say ("%s ya NO esta listo (%s).", Ready_TeamName (team), ent->client->pers.netname);
+		else if (!rd.ready[other])
+			Ready_Say ("%s esta LISTO (%s). Falta %s.", Ready_TeamName (team), ent->client->pers.netname,
+				Ready_TeamName (other));
+	}
+	else if (!on)
 		Ready_Say ("%s ya NO esta listo (%s): su capitan escribe ready o listo cuando esten.",
 			Ready_TeamName (team), ent->client->pers.netname);
 	else if (!rd.ready[other])
@@ -468,8 +484,9 @@ static void Ready_Remind (void)
 	{
 		e = g_edicts + i;
 		if (Ready_TeamOf (e) == t)
-			safe_centerprintf (e, "%s ya esta listo\n\n%s\nescriban ready o listo", Ready_TeamName (!t),
-				cap ? va ("Capitan (%s):", cap->client->pers.netname) : "El capitan");
+			safe_centerprintf (e, "%s ya esta listo\n\n%s\n%s", Ready_TeamName (!t),
+				DuelUI_Active () ? "Su capitan marca Listos" : cap ? va ("Capitan (%s):", cap->client->pers.netname) : "El capitan",
+				DuelUI_Active () ? "en el menu (tecla B)" : "escriban ready o listo");
 	}
 }
 
@@ -516,6 +533,7 @@ static void Ready_BeginPause (int team, const char *who)
 {
 	freeze_mode = true;
 	rd.paused = true;
+	rd.pause_serial++;
 	rd.pause_team = team;
 	Com_sprintf (rd.pause_who, sizeof(rd.pause_who), "%s", who);
 	rd.pause_end = level.time + Ready_PauseSecs ();
@@ -574,7 +592,7 @@ static void Ready_PauseCenter (void)
 		return;
 	}
 
-	if (level.time < rd.next_center)
+	if (DuelUI_Active () || level.time < rd.next_center)	// con duel_ui lo muestra el panel de pausa
 		return;
 	rd.next_center = level.time + 1;
 
@@ -814,6 +832,33 @@ static void Ready_AddDropped (edict_t *ent, int team, qboolean in_pause)
 	rd.dropped[free_slot].in_pause = in_pause;
 }
 
+// mete a un jugador en un equipo aunque esten bloqueados
+void Ready_ForceJoin (edict_t *ent, int team)
+{
+	ready_forced = true;
+	M_Team_Join (ent, NULL, team + 11);
+	ready_forced = false;
+}
+
+qboolean Ready_TeamsLocked (void)
+{
+	return rd.locked && Ready_Mode ();
+}
+
+// M_Team_Join pregunta si este jugador no puede entrar ni cambiarse
+qboolean Ready_JoinBlocked (edict_t *ent)
+{
+	return Ready_TeamsLocked () && !ready_forced && !ent->ai;
+}
+
+void Ready_RefLock (edict_t *ref)
+{
+	if (!Ready_Mode ())
+		return;
+	rd.locked = !rd.locked;
+	Ready_Say ("El arbitro (%s) %s los equipos.", ref->client->pers.netname, rd.locked ? "BLOQUEO" : "abrio");
+}
+
 // los que vuelven entran solos a su mismo equipo (eligen clase en el menu de siempre)
 static void Ready_Rejoin (void)
 {
@@ -831,7 +876,7 @@ static void Ready_Rejoin (void)
 				continue;
 			if (!team_list[rd.dropped[d].team])
 				break;
-			M_Team_Join (e, NULL, rd.dropped[d].team + 11);
+			Ready_ForceJoin (e, rd.dropped[d].team);
 			if (e->client->resp.team_on == team_list[rd.dropped[d].team])
 			{
 				int mos = rd.dropped[d].mos;
@@ -860,6 +905,7 @@ void Ready_RunFrame (void)
 	edict_t	*cap;
 
 	Ready_PauseFrame ();
+	DuelUI_RunFrame ();
 
 	if (Ready_Mode () && rd.started && !level.intermissiontime && level.framenum % 5 == 0)
 		Ready_Rejoin ();
@@ -1074,6 +1120,39 @@ qboolean Ready_InPlayNow (void)
 
 /*
 =================
+Datos para la interfaz (g_duelui.c)
+=================
+*/
+
+qboolean Ready_ModeOn (void)
+{
+	return Ready_Mode ();
+}
+
+// equipo que pidio la pausa (-1 automatica, READY_PAUSE_REF arbitro), quien, segundos que quedan y
+// segundos de la cuenta para seguir (0 = aun no)
+void Ready_PauseState (int *team, const char **who, int *left, int *resume)
+{
+	*team = rd.pause_team;
+	*who = rd.pause_who;
+	*left = rd.pause_end > level.time ? (int)(rd.pause_end - level.time) : 0;
+	*resume = rd.resume_at ? (int)(rd.resume_at - level.time + 0.99F) : 0;
+}
+
+int Ready_PausesLeft (int team)
+{
+	int left = (int)pause_max->value - rd.pauses_used[team];
+
+	return left > 0 ? left : 0;
+}
+
+int Ready_PauseSerial (void)
+{
+	return rd.pause_serial;
+}
+
+/*
+=================
 Acciones del arbitro (menu de g_torneo.c)
 =================
 */
@@ -1092,6 +1171,50 @@ qboolean Ready_RefStart (edict_t *ref)
 	rd.ready[0] = rd.ready[1] = false;
 	StartCount (minutes * 60);
 	return true;
+}
+
+// nombra capitan a un jugador (en la partida tambien)
+qboolean Ready_RefCaptain (edict_t *ref, edict_t *target)
+{
+	int team = Ready_TeamOf (target);
+
+	if (!Ready_Mode () || team < 0 || Ready_Captain (team) == target)
+		return false;
+	if (Ready_Waiting ())
+		rd.ready[team] = false;		// el nuevo capitan lo vuelve a poner
+	Ready_Say ("El arbitro (%s) cambio el capitan de %s.", ref->client->pers.netname, Ready_TeamName (team));
+	Ready_SetCaptain (target, team);
+	safe_centerprintf (target, "Ahora eres el capitan de %s.", Ready_TeamName (team));
+	return true;
+}
+
+// los dos equipos cambian de lado (solo antes de empezar); cada uno se lleva su capitan
+qboolean Ready_RefSwap (edict_t *ref)
+{
+	int			i, cap;
+	edict_t		*e;
+
+	if (!Ready_Waiting ())
+		return false;
+	Ready_Say ("El arbitro (%s) cambio a los equipos de lado.", ref->client->pers.netname);
+	cap = rd.captain[0];
+	rd.captain[0] = rd.captain[1];
+	rd.captain[1] = cap;
+	rd.ready[0] = rd.ready[1] = false;
+	for (i = 1; i <= game.maxclients; i++)
+	{
+		e = g_edicts + i;
+		if (e->inuse && e->client && e->client->resp.team_on)
+			Teamswitch_Player (e);
+	}
+	return true;
+}
+
+// los dos equipos vuelven a tener todas sus pausas
+void Ready_RefResetPauses (edict_t *ref)
+{
+	rd.pauses_used[0] = rd.pauses_used[1] = 0;
+	Ready_Say ("El arbitro (%s) devolvio las pausas a los dos equipos.", ref->client->pers.netname);
 }
 
 // pausa sin limite de tiempo, no gasta pausas de los equipos

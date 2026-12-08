@@ -963,6 +963,12 @@ void M_Team_Join(edict_t *ent, pmenu_t *p, int choice)
 	if (ent->client->menu)
 		PMenu_Close(ent);
 
+	if (Ready_JoinBlocked (ent))
+	{
+		safe_cprintf (ent, PRINT_HIGH, "Los equipos estan bloqueados: pidele al arbitro que te meta.\n");
+		return;
+	}
+
 	choice -= 11;//7;
 
 
@@ -1126,6 +1132,9 @@ void ChooseTeam(edict_t *ent) {
 	if (level.framenum <= (10 * (int)(motd_time->value)))
 		return;
 
+	if (DuelUI_Menu (ent))
+		return;
+
 	memset(teamname, 0, sizeof(teamname));
 
 	PMenu_Close(ent);
@@ -1282,6 +1291,10 @@ void M_Name_Choose (edict_t *ent, pmenu_t *p, int choice)
 
 void MainMenu(edict_t *ent)
 {
+	// duelo con duel_ui: la sala es el menu (con el mismo plazo del MOTD)
+	if (level.framenum > (10 * (int)(motd_time->value)) && DuelUI_Menu (ent))
+		return;
+
 	PMenu_Close(ent);
 
 	// kernel: do not show main menu at the beginning

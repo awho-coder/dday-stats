@@ -2719,6 +2719,40 @@ void Cmd_Vote_f (edict_t *ent);
 void Svcmd_VoteCancel_f (void);
 
 // g_ready.c: en duelo/torneo la partida empieza con el ready de los dos capitanes (ready_mode)
+// duelo/torneo: datos para la interfaz y la interfaz (g_duelui.c)
+#define READY_PAUSE_REF		-2		// pausa del arbitro: sin tiempo, solo el (o sv ready seguir) la saca
+qboolean Ready_ModeOn (void);
+void Ready_PauseState (int *team, const char **who, int *left, int *resume);
+int Ready_PausesLeft (int team);
+int Ready_PauseSerial (void);
+void Cmd_Pause_f (edict_t *ent);
+void Cmd_Resume_f (edict_t *ent);
+void Cmd_Cancel_f (edict_t *ent);
+void DuelUI_Init (void);
+void Ready_ForceJoin (edict_t *ent, int team);
+qboolean Ready_TeamsLocked (void);
+qboolean Ready_JoinBlocked (edict_t *ent);
+void Ready_RefLock (edict_t *ref);
+qboolean Ready_RefCaptain (edict_t *ref, edict_t *target);
+qboolean Ready_RefSwap (edict_t *ref);
+void Ready_RefResetPauses (edict_t *ref);
+void Teamswitch_Player (edict_t *ent);
+qboolean Torneo_Muted (edict_t *ent);
+void DuelUI_Reset (void);
+void DuelUI_RunFrame (void);
+void DuelUI_ClientDisconnect (edict_t *ent);
+qboolean DuelUI_Active (void);
+qboolean DuelUI_PanelOpen (edict_t *ent);
+void DuelUI_Open (edict_t *ent);
+qboolean DuelUI_Menu (edict_t *ent);
+qboolean DuelUI_Draw (edict_t *ent, char *out, int size);
+const char *Torneo_PendingMap (int team);
+void Torneo_OpenMapMenu (edict_t *ent);
+void Torneo_AcceptMap (edict_t *ent);
+void Torneo_OpenRefMenu (edict_t *ent);
+qboolean Torneo_IsReferee (edict_t *ent);
+void Killfeed_SetExtra (const char *extra);
+
 void Ready_Init (void);
 void Ready_Reset (void);
 void Ready_RunFrame (void);

@@ -283,12 +283,14 @@ void MainMenu(edict_t *ent);
 
 void Cmd_Menu_Main_f(edict_t *ent) 
 { 
-	if (!ent->client->display_info)//faf && level.framenum > ((int)level_wait->value * 10))
+	if (DuelUI_PanelOpen (ent))		// la misma tecla cierra la sala
+		PMenu_Close (ent);
+	else if (!ent->client->display_info)//faf && level.framenum > ((int)level_wait->value * 10))
 		MainMenu(ent);
 }
 void Cmd_Menu_Team_f(edict_t *ent) 
 { 
-	if (ent->flyingnun)
+	if (ent->flyingnun || DuelUI_PanelOpen (ent))
 		Cmd_Menu_Main_f(ent);
 	else if (!ent->client->display_info)//faf && level.framenum > ((int)level_wait->value * 10))
 		ChooseTeam(ent); 
@@ -2501,6 +2503,12 @@ void Cmd_Say_f (edict_t *ent, qboolean team, qboolean arg0, qboolean saved)
 			Com_sprintf (guard, sizeof(guard), "%s %s", arg0 ? gi.argv (0) : "", gi.args ());
 			if (Torneo_ChatGuard (ent, arg0 ? guard + 0 : gi.args ()))
 				return;
+		}
+
+		if (Torneo_Muted (ent))
+		{
+			safe_cprintf (ent, PRINT_HIGH, "El arbitro te silencio: no puedes escribir en el chat.\n");
+			return;
 		}
 
 		// duelo/torneo con ready_mode: "ready", "listo", "capitan" en el chat (el mensaje se muestra igual)

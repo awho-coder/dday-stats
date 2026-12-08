@@ -597,6 +597,23 @@ sin capitán, que queda de capitán):
 Echar a alguien no va en el menú: queda `vote kick`. Terminar el torneo: `sv torneo fin`, el bot, la web o el
 menú del árbitro.
 
+### Interfaz nueva del duelo (`duel_ui`, apagada por defecto)
+
+Con `duel_ui 1` en duelo o torneo con `ready_mode 1`:
+
+- **Sala:** reemplaza al menú principal y al de equipos (teclas `B` y `N`). Arriba los dos equipos, capitanes y
+  quién está listo; abajo las acciones: entrar o cambiar de equipo, elegir clase, listos, cambiar mapa (lo propone un
+  capitán y lo acepta el otro, también en duelo normal), pausa, cancelar, observar, árbitro y "Más opciones" (el menú de
+  siempre). Se abre sola al aparecer en un equipo. `[` `]` mueven y Enter elige.
+- **Franja** arriba al centro: `CALENTAMIENTO`, quién falta, `OFICIAL` o `EN PAUSA`. Reemplaza el texto del centro.
+- **Panel de pausa:** quién la pidió, cuánto queda, pausas restantes y quién pidió seguir.
+- Todos los menús, el TAB y la pantalla final usan el panel militar.
+
+El menú del árbitro (con o sin `duel_ui`) sirve también en duelo sin torneo y suma: **Jugadores** (hacer capitán,
+pasar de equipo, mandar a espectador, meter a un equipo, silenciar el chat, expulsar), **Cambiar capitanes**,
+**Bloquear los equipos** (nadie entra ni se cambia; el que se cayó en la partida igual vuelve; se abre con el mismo
+botón o al cambiar de mapa), **Cambiar de lado** (antes de empezar) y **Devolver las pausas**.
+
 **Árbitro** (cualquiera que tenga la clave rcon del server, sin importar el nick):
 
 | Comando | Qué hace |

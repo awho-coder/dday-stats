@@ -3243,6 +3243,7 @@ void ClientDisconnect (edict_t *ent)
 	Vote_ClientDisconnect (ent);
 	Ready_ClientDisconnect (ent);
 	Torneo_ClientDisconnect (ent);
+	DuelUI_ClientDisconnect (ent);
 	Nick_ClientDisconnect (ent);
 
 	if (stats->value && !level.intermissiontime)
@@ -5081,7 +5082,7 @@ void ClientBeginServerFrame (edict_t *ent)
 	if (level.framenum > (10 * (int)G_LobbyTime(delay))  &&
 	(ent->client->limbo_mode) &&
 	(ent->leave_limbo_time < level.time) &&
-	(ent->client->menu == 0))  // so you dont spawn while choosing a class
+	(ent->client->menu == 0 || DuelUI_PanelOpen (ent)))  // so you dont spawn while choosing a class
 	{
 		if (ent->client->resp.team_on)
 		{

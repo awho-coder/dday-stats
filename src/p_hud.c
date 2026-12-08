@@ -1461,7 +1461,7 @@ void Team_FinalScoreboard (edict_t *ent)
 // the final screen replaces the team scoreboard at the end of a normal team match
 qboolean Team_FinalActive (void)
 {
-	return level.intermissiontime && tab_final && tab_final->value && !G_IsFFA () && !level.campaign &&
+	return level.intermissiontime && ((tab_final && tab_final->value) || DuelUI_Active ()) && !G_IsFFA () && !level.campaign &&
 		team_list[0] && team_list[1];
 }
 
@@ -1502,7 +1502,7 @@ void A_ScoreboardMessage (edict_t *ent)//, edict_t *killer)
 		return;
 	}
 
-	if (tab_panel->value)
+	if (tab_panel->value || DuelUI_Active ())
 	{
 		Team_PanelScoreboard (ent, false);
 		return;
@@ -1816,7 +1816,7 @@ void A_ScoreboardMessage2 (edict_t *ent)//, edict_t *killer)
 		return;
 	}
 
-	if (tab_panel->value)
+	if (tab_panel->value || DuelUI_Active ())
 	{
 		Team_PanelScoreboard (ent, true);
 		return;
