@@ -1132,6 +1132,26 @@ int Team_PanelLayout (edict_t *viewer, qboolean second_page, char *string, int s
 	else if (level.intermissiontime && Last_Team_Winner == -1)
 		strcat (string, va("xv 0 yv %d picn victory_none ", TEAM_PANEL_Y - TEAM_BANNER_H - 4));
 
+	// duelo con duel_ui: la placa de bronce dice que se juega y, en torneo, su nombre va sobre el panel
+	if (DuelUI_Active () && !level.intermissiontime)
+	{
+		const char	*event = Torneo_Name ();
+		const char	*kind = event[0] ? "TORNEO" : "DUELO";
+		char		title[34], *c;
+
+		sprintf (string + strlen(string), "xv %d yv %d string2 \"%s\" ", 160 - (int)strlen (kind) * 4,
+				 TEAM_PANEL_Y + 11, kind);
+		if (event[0])
+		{
+			Com_sprintf (title, sizeof(title), "%.33s", event);
+			for (c = title; *c; c++)
+				if (*c == '"')
+					*c = '\'';
+			sprintf (string + strlen(string), "xv %d yv %d string \"%s\" ", 160 - (int)strlen (title) * 4,
+					 TEAM_PANEL_Y - 10, title);
+		}
+	}
+
 	y = TEAM_FIRST_Y;
 	for (t = TEAM1; t <= TEAM2; t++)
 	{
